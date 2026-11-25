@@ -1,6 +1,6 @@
 import { createServer } from 'vite';
 import { noopVite } from '@noopjs/vite';
-import { extractPrefetchLinks, generatePageBootstrap, type ClientLevel } from '@noopjs/server';
+import { extractPrefetchLinks, generatePageBootstrap, buildCsp, createNonce, securityHeaders, type ClientLevel } from '@noopjs/server';
 import { createTailwindResolver } from '@noopjs/compiler';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'fs';
@@ -63,29 +63,29 @@ async function start() {
         const { render } = await vite.ssrLoadModule('/src/entry-server.ts');
         const result = await render(routeName, params);
         const clientLevel: ClientLevel = result.clientLevel;
+        const nonce = createNonce();
+        const nonceAttr = ` nonce="${nonce}"`;
         const stateScript = clientLevel !== 'none'
-          ? `<script id="__NOOP_STATE__" type="application/json">${
+          ? `<script id="__NOOP_STATE__" type="application/json"${nonceAttr}>${
               JSON.stringify(result.state)
                 .replace(/</g, '\\u003C')
                 .replace(/>/g, '\\u003E')
                 .replace(/-->/g, '--\\>')
             }</script>`
           : '';
-        const bootstrap = generatePageBootstrap(result.state, clientLevel);
+        const bootstrap = generatePageBootstrap(result.state, clientLevel, { nonce });
         const clientScript = (clientLevel === 'spa' || clientLevel === 'full')
-          ? '<script type="module" src="/src/main.ts"></script>' : '';
+          ? `<script type="module" nonce="${nonce}" src="/src/main.ts"></script>` : '';
         const prefetchLinks = extractPrefetchLinks(result.html)
           .map(href => `<link rel="prefetch" href="${href}">`)
           .join('\n    ');
         const html = template
           .replace('<!--ssr-content-->', result.html)
           .replace('</head>', prefetchLinks ? `  ${prefetchLinks}\n  </head>` : '</head>')
-          .replace('<!--client-script-->', clientScript)
-          .replace('</body>', stateScript + '\n' + bootstrap + '\n</body>');
-        const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: http://localhost:*";
+          .replace('<!--client-script-->', stateScript + '\n' + bootstrap + '\n' + clientScript);
+        const csp = buildCsp(nonce) + "; connect-src 'self' ws: http://localhost:*";
         res.writeHead(200, {
-          'Content-Type': 'text/html',
-          'Content-Security-Policy': csp,
+          ...securityHeaders({ csp: true, nonce, cspPolicy: csp }),
         });
         res.end(html);
       } catch (err) {

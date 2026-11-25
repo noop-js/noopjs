@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { noopVite } from '../src/index';
+import { compile } from '@noopjs/compiler';
 
 describe('@noopjs/vite plugin', () => {
   it('returns a Vite plugin with the correct name', () => {
@@ -182,7 +183,9 @@ describe('@noopjs/vite plugin', () => {
     );
 
     // The handler should be loadable via the virtual handler module
-    const handlerCode = await (plugin as any).load!('\0noop-handler:__h_0');
+    const compiled = compile(source, { filename: '/src/Counter.noop.tsx', extractHandlers: true });
+    const handlerId = compiled.handlers![0].id;
+    const handlerCode = await (plugin as any).load!('\0noop-handler:' + handlerId);
     expect(handlerCode).toBeTruthy();
     expect(handlerCode).toContain('export default function');
     expect(handlerCode).toContain('count.set');

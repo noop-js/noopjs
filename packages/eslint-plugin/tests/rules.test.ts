@@ -150,17 +150,17 @@ describe('require-key-in-map', () => {
 
 describe('no-dangerous-html', () => {
   tester.run('no-dangerous-html', noDangerousHtml, {
-    valid: [
+    valid: [],
+    invalid: [
       {
-        name: 'literal string',
+        name: 'literal string still needs the build opt-in',
         code: `
           export default function Page() {
             return <div dangerouslySetInnerHTML={{ __html: '<b>safe</b>' }} />;
           }
         `,
+        errors: [{ messageId: 'dangerous' as const }],
       },
-    ],
-    invalid: [
       {
         name: 'template literal',
         code: `
@@ -180,6 +180,45 @@ describe('no-dangerous-html', () => {
           }
         `,
         errors: [{ messageId: 'dangerous' as const }],
+      },
+    ],
+  });
+});
+
+import { rule as noRawDomSink } from '../src/rules/no-raw-dom-sink.js';
+
+describe('no-raw-dom-sink', () => {
+  tester.run('no-raw-dom-sink', noRawDomSink, {
+    valid: [
+      {
+        name: 'JSX children',
+        code: `export default function C(){ return <div>{text}</div>; }`,
+      },
+      {
+        name: 'textContent is inert',
+        code: `export default function C(el){ el.textContent = value; }`,
+      },
+    ],
+    invalid: [
+      {
+        name: 'innerHTML assignment',
+        code: `export default function C(el, html){ el.innerHTML = html; }`,
+        errors: [{ messageId: 'innerHTML' }],
+      },
+      {
+        name: 'document.write',
+        code: `export default function C(html){ document.write(html); }`,
+        errors: [{ messageId: 'documentWrite' }],
+      },
+      {
+        name: 'eval',
+        code: `export default function C(code){ eval(code); }`,
+        errors: [{ messageId: 'eval' }],
+      },
+      {
+        name: 'new Function',
+        code: `export default function C(code){ return new Function(code); }`,
+        errors: [{ messageId: 'eval' }],
       },
     ],
   });

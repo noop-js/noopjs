@@ -13,6 +13,15 @@ export interface CacheOptions {
   staleWhileRevalidate?: boolean;
 }
 
+/**
+ * Cache a render result.
+ *
+ * WARNING: a `RenderResult` contains a per-render `renderId`, provenance
+ * tokens, manifest and (when CSP is enabled) a nonce. Serving one cached
+ * result to multiple users shares those capabilities. Cache data or pure
+ * strings instead of token-bearing HTML when the page has a raw or
+ * user-influenced surface, or disable soft navigation for cached pages.
+ */
 export function cacheRender(
   options: CacheOptions,
   renderFn: () => RenderResult,

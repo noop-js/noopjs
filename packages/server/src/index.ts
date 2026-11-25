@@ -16,5 +16,15 @@ export {
   getSerializedState,
   getPerformanceMetrics,
 } from './context.js';
-export type { SSRContext, SerializedState, BindingRecord, HandlerRecord } from './context.js';
-export { createNodeHandler, createExpressMiddleware } from './adapters.js';
+export type { SSRContext, SerializedState, BindingRecord, HandlerRecord, NodeManifestEntry } from './context.js';
+export {
+  buildPage,
+  buildCsp,
+  createPage,
+  createNonce,
+  securityHeaders,
+  createNodeHandler,
+  createExpressMiddleware,
+  type PageSecurityOptions,
+  type BuildPageOptions,
+} from './adapters.js';

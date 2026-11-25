@@ -1,4 +1,5 @@
 import { ServerDocument, ServerElement, ServerTextNode } from './dom.js';
+import { SECURITY_VERSION, isValueSensitive } from '@noopjs/runtime/security';
 
 export interface BindingRecord {
   nodeId: string;
@@ -23,6 +24,10 @@ export interface HandlerRecord {
 export interface NodeManifestEntry {
   tag: string;
   attrs: string[];
+  /** Exact server-emitted values for security-sensitive attributes. */
+  vals?: Record<string, string>;
+  /** Content digest for raw-text elements. */
+  text?: string;
 }
 
 export type ClientLevel = 'none' | 'resume' | 'spa' | 'full';
@@ -34,7 +39,13 @@ export interface SerializedState {
   handlerSources?: Record<string, string>;
   rootId: string;
   contextValues?: Record<string, any>;
-  nodeManifest?: Record<number, NodeManifestEntry>;
+  nodeManifest?: Record<string, NodeManifestEntry>;
+  /** True when the page contains an opted-in raw HTML region. */
+  hasRawHtml?: boolean;
+  /** Per-render, unguessable provenance namespace. */
+  renderId?: string;
+  /** Manifest contract version. Absent/1 means legacy and is refused. */
+  manifestVersion?: number;
   clientLevel?: ClientLevel;
 }
 
@@ -55,8 +66,11 @@ export interface SSRContext {
   rootComponentId: string;
   contextValues: Map<string, any>;
   pendingSuspense: SuspensePending[];
-  nodeManifest: Map<number, NodeManifestEntry>;
+  nodeManifest: Map<string, NodeManifestEntry>;
   sentinelIdCounter: number;
+  renderId: string;
+  allowUnsafeHTML: boolean;
+  rawHtml: boolean;
   renderedComponentIds: Set<string>;
 }
 
@@ -71,21 +85,37 @@ export function isSSR(): boolean {
   return activeContext !== null;
 }
 
-export function createSSRContext(rootComponentId: string): SSRContext {
+export function createSSRContext(rootComponentId: string, allowUnsafeHTML: boolean = false): SSRContext {
   const doc = new ServerDocument();
-  const nodeManifest = new Map<number, NodeManifestEntry>();
+  const nodeManifest = new Map<string, NodeManifestEntry>();
+  const renderId = createRenderId();
   let sentinelIdCounter = 0;
+  let activeCtx: SSRContext;
   doc._sentinelHost = {
-    allocateSentinelId(tag: string): number {
-      const id = sentinelIdCounter++;
-      nodeManifest.set(id, { tag, attrs: [] });
-      return id;
+    allocateSentinelId(tag: string): string {
+      // The random prefix is the capability: an injected element cannot know
+      // it before the response is assembled, so it cannot forge a token.
+      const token = `${renderId}-${sentinelIdCounter++}`;
+      nodeManifest.set(token, { tag: tag.toLowerCase(), attrs: [] });
+      return token;
     },
-    recordNodeAttribute(sentinelId: number, attr: string): void {
-      const entry = nodeManifest.get(sentinelId);
-      if (entry && !entry.attrs.includes(attr) && attr !== 'data-n') {
-        entry.attrs.push(attr);
+    recordNodeAttribute(token: string, tag: string, attr: string, value: string): void {
+      const entry = nodeManifest.get(token);
+      if (!entry) return;
+      const name = attr === 'className' ? 'class' : attr;
+      if (name === 'data-n') return;
+      if (!entry.attrs.includes(name)) entry.attrs.push(name);
+      if (isValueSensitive(tag, name)) {
+        if (!entry.vals) entry.vals = {};
+        entry.vals[name] = value;
       }
+    },
+    recordNodeText(token: string, digest: string): void {
+      const entry = nodeManifest.get(token);
+      if (entry) entry.text = digest;
+    },
+    markRawHtml(): void {
+      activeCtx.rawHtml = true;
     },
   };
   const ctx: SSRContext = {
@@ -102,8 +132,12 @@ export function createSSRContext(rootComponentId: string): SSRContext {
     pendingSuspense: [],
     nodeManifest,
     sentinelIdCounter,
+    renderId,
+    allowUnsafeHTML,
+    rawHtml: false,
     renderedComponentIds: new Set<string>(),
   };
+  activeCtx = ctx;
   return ctx;
 }
 
@@ -111,6 +145,7 @@ export function enterSSR(ctx: SSRContext): void {
   activeContext = ctx;
   (globalThis as any).__NOOP_SSR = true;
   (globalThis as any).__NOOP_SSR_CONTEXT = ctx;
+  (globalThis as any).__NOOP_ALLOW_UNSAFE_HTML = ctx.allowUnsafeHTML === true;
   originalDocument = (globalThis as any).document;
   (globalThis as any).document = ctx.document;
   // Define Element/Node globals for runtime code that uses instanceof checks, e.g.
@@ -127,6 +162,7 @@ export function exitSSR(): void {
   activeContext = null;
   (globalThis as any).__NOOP_SSR = false;
   delete (globalThis as any).__NOOP_SSR_CONTEXT;
+  delete (globalThis as any).__NOOP_ALLOW_UNSAFE_HTML;
   if (originalDocument) {
     (globalThis as any).document = originalDocument;
     originalDocument = null;
@@ -207,7 +243,7 @@ export function getSerializedState(): SerializedState {
     contextValues[String(key)] = value;
   }
 
-  const nodeManifest: Record<number, NodeManifestEntry> = {};
+  const nodeManifest: Record<string, NodeManifestEntry> = {};
   for (const [id, entry] of ctx.nodeManifest) {
     nodeManifest[id] = entry;
   }
@@ -220,7 +256,20 @@ export function getSerializedState(): SerializedState {
     rootId: ctx.rootComponentId,
     contextValues: Object.keys(contextValues).length > 0 ? contextValues : undefined,
     nodeManifest,
+    hasRawHtml: ctx.rawHtml || undefined,
+    renderId: ctx.renderId,
+    manifestVersion: SECURITY_VERSION,
   };
+}
+
+function createRenderId(): string {
+  const cryptoObj = (globalThis as any).crypto;
+  if (!cryptoObj?.getRandomValues) {
+    throw new Error('[Noop] Secure randomness is unavailable; SSR provenance cannot be generated');
+  }
+  const bytes = new Uint8Array(8);
+  cryptoObj.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function getRenderedComponentIds(): string[] {

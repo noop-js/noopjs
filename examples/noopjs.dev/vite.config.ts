@@ -8,7 +8,7 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [
       tailwindcss(),
-      noopVite({ tokenResolvers: [createTailwindResolver()], extractHandlers: !isSSR }),
+      noopVite({ tokenResolvers: [createTailwindResolver()], extractHandlers: !isSSR, allowUnsafeHTML: true }),
     ],
     build: isSSR ? undefined : {
       rollupOptions: {

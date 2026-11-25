@@ -291,22 +291,68 @@ describe('compiler', () => {
     `;
     const result = compile(source);
     // Non-literal value (identifier reference) → inline style
-    expect(result.code).toContain('setAttribute(\'style\'');
-    expect(result.code).toContain('color');
-    expect(result.code).toContain('font-size: 16px');
+    expect(result.code).toContain("safeSetAttribute(_el_0, 'style'");
+    expect(result.code).toContain('styleObjectToString({');
+    expect(result.code).toContain("fontSize: '16px'");
     // Should NOT have generated CSS
     expect(result.css).toBeUndefined();
   });
 
-  it('compiles dangerouslySetInnerHTML', () => {
+  it('refuses dangerouslySetInnerHTML by default', () => {
     const source = `
       export default function Raw() {
         return <div dangerouslySetInnerHTML={{ __html: '<b>safe</b>' }} />;
       }
     `;
-    const result = compile(source);
+    expect(() => compile(source)).toThrow(/disabled by default/);
+  });
+
+  it('compiles dangerouslySetInnerHTML only with an explicit opt-in', () => {
+    const source = `
+      export default function Raw() {
+        return <div dangerouslySetInnerHTML={{ __html: '<b>safe</b>' }} />;
+      }
+    `;
+    const result = compile(source, { allowUnsafeHTML: true });
     expect(result.code).toContain('.innerHTML = ');
     expect(result.code).toContain('__html');
+    expect(result.code).toContain("setAttribute('data-noop-raw'");
+  });
+
+  it('refuses reserved framework attributes in JSX', () => {
+    const source = `export default function Bad() { return <div data-n="x" />; }`;
+    expect(() => compile(source)).toThrow(/reserved/);
+    const spread = `export default function Bad() { return <div {...{ 'data-noop-raw': '' }} />; }`;
+    // Spread keys are filtered at runtime by applyProps, not at compile time.
+    expect(compile(spread).code).toContain('applyProps');
+  });
+
+  it('refuses string inline event handlers', () => {
+    const source = `
+      export default function Bad() {
+        return <button onclick="alert(1)">x</button>;
+      }
+    `;
+    expect(() => compile(source)).toThrow(/Inline event-handler strings/);
+  });
+
+  it('routes non-signal dynamic attributes through the validated sink', () => {
+    const source = `
+      export default function Link({ url }: { url: string }) {
+        return <a href={url}>x</a>;
+      }
+    `;
+    const result = compile(source);
+    expect(result.code).toContain("safeSetAttribute(_el_0, 'href', url)");
+  });
+
+  it('refuses javascript: URLs in static attributes', () => {
+    const source = `
+      export default function Bad() {
+        return <a href="javascript:alert(1)">x</a>;
+      }
+    `;
+    expect(() => compile(source)).toThrow(/Unsafe href value/);
   });
 
   it('compiles ternary expressions with JSX branches', () => {
@@ -338,8 +384,7 @@ describe('compiler', () => {
       }
     `;
     const result = compile(source);
-    expect(result.code).toContain('for (const _k in attrs)');
-    expect(result.code).toContain('setAttribute');
+    expect(result.code).toContain('applyProps(_el_0, attrs)');
   });
 
   it('compiles spread attributes on components', () => {
@@ -350,7 +395,7 @@ describe('compiler', () => {
       }
     `;
     const result = compile(source);
-    expect(result.code).toContain('Object.assign');
+    expect(result.code).toContain('mergeProps');
     expect(result.code).toContain('extra');
   });
 

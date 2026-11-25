@@ -1,5 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+test.describe('Noop Counter CSP', () => {
+  test('serves a strict nonce-based script CSP', async ({ page }) => {
+    const response = await page.goto('/');
+    const csp = response?.headers()['content-security-policy'] || '';
+    expect(csp).toMatch(/script-src[^;]*'nonce-[A-Za-z0-9+/]+'/);
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
+  });
+});
+
 test.describe('Noop Counter SSR → Client Resumption', () => {
   test('serves SSR-rendered HTML with correct structure', async ({ page }) => {
     await page.goto('/');
@@ -21,7 +32,7 @@ test.describe('Noop Counter SSR → Client Resumption', () => {
 
     // The button should have the event handler attribute
     const button = page.locator('button');
-    await expect(button).toHaveAttribute('data-noop-ev', '__h_0');
+    await expect(button).toHaveAttribute('data-noop-ev', /^__h_[0-9a-f]{8}_0$/);
 
     // Atomic CSS classes should be present
     const btnClass = await button.getAttribute('class');

@@ -21,6 +21,8 @@ export interface NoopViteOptions {
   ssr?: boolean;
   extractHandlers?: boolean;
   tokenResolvers?: import('@noopjs/compiler').TokenResolver[];
+  /** Explicit opt-in for dangerouslySetInnerHTML. Off by default. */
+  allowUnsafeHTML?: boolean;
 }
 
 const DEVTOOLS_PROXY_PREFIX = '\0noop-devtools-signals';
@@ -251,6 +253,7 @@ function vlqEncode(values: number[]): string {
             sourceMaps: true,
             extractHandlers: options.extractHandlers ?? config?.command === 'build',
             tokenResolvers: options.tokenResolvers,
+            allowUnsafeHTML: options.allowUnsafeHTML,
           });
 
           // Merge CSS from both extractStyles (export const styles) and compiler (inline style objects)
@@ -284,6 +287,7 @@ function vlqEncode(values: number[]): string {
             sourceMaps: true,
             extractHandlers: options.extractHandlers ?? config?.command === 'build',
             tokenResolvers: options.tokenResolvers,
+            allowUnsafeHTML: options.allowUnsafeHTML,
           });
 
           if (compiled.handlers) {

@@ -4,3 +4,6 @@ dist
 .DS_Store
 *.tsbuildinfo
 *.local
+
+benchmarks/out/
+test-results/

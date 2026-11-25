@@ -3,13 +3,13 @@ export const rule = {
     type: 'suggestion' as const,
     docs: {
       description:
-        'Warn on dangerouslySetInnerHTML with non-literal values. Static string values are safe; dynamic values may expose the application to XSS attacks.',
+        'Require an explicit trusted region for dangerouslySetInnerHTML. NoopJS disables it at compile time unless allowUnsafeHTML is enabled.',
       recommended: true,
     },
     schema: [],
     messages: {
       dangerous:
-        'Avoid dangerouslySetInnerHTML with dynamic values. Use a static literal or ensure the content is sanitized server-side.',
+        'dangerouslySetInnerHTML requires allowUnsafeHTML in the build and a server-authored value. Prefer JSX children; disable this rule per line only for a reviewed trusted region.',
     },
   },
   create(context: any) {
@@ -19,23 +19,7 @@ export const rule = {
           node.name.type === 'JSXIdentifier' &&
           node.name.name === 'dangerouslySetInnerHTML'
         ) {
-          const value = node.value;
-          if (value && value.type === 'JSXExpressionContainer') {
-            const expr = value.expression;
-            if (
-              expr.type === 'ObjectExpression' &&
-              expr.properties.length === 1 &&
-              expr.properties[0].type === 'Property' &&
-              expr.properties[0].key.type === 'Identifier' &&
-              expr.properties[0].key.name === '__html'
-            ) {
-              const htmlValue = expr.properties[0].value;
-              const isLiteral = htmlValue.type === 'Literal' && typeof htmlValue.value === 'string';
-              if (!isLiteral) {
-                context.report({ node, messageId: 'dangerous' });
-              }
-            }
-          }
+          context.report({ node, messageId: 'dangerous' });
         }
       },
     };

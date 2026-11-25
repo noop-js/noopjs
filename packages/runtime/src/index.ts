@@ -1,4 +1,7 @@
 import { signal, effect, untrack } from '@noopjs/signals';
+import { BOOLEAN_ATTRIBUTES, safeSetAttribute, setBooleanAttribute, styleObjectToString } from './security.js';
+
+export * from './security.js';
 
 function isSSR(): boolean {
   return !!(globalThis as any).__NOOP_SSR;
@@ -43,35 +46,6 @@ function ensureNodeId(el: any): string {
   return id;
 }
 
-/** Walk parent childNodes and record text parts with signal placeholders.
- *  The parts array has one MORE element than the number of signals.
- *  Text = parts[0] + signal[0] + parts[1] + signal[1] + parts[2] + ...
- *  Only set when parent has both static text and dynamic signal children
- *  (childIndex >= 1 indicates at least one preceding static text node).
- *  Returns undefined for pure-dynamic content (single text node, no template needed). */
-function recordTextParts(childNodes: any[], dynamicIndex: number): string[] | undefined {
-  if (childNodes.length <= 1) return undefined;
-  // Initialize parts with content before first dynamic node
-  let parts: string[] = [''];
-  for (let i = 0; i < childNodes.length; i++) {
-    if (i === dynamicIndex) {
-      // Signal placeholder: start a new segment after the signal
-      parts.push('');
-    } else if (childNodes[i].nodeType === 3) {
-      const v = childNodes[i].nodeValue || '';
-      // Append to the current (last) static segment
-      parts[parts.length - 1] += v;
-    }
-  }
-  // Trim trailing empty segment if it's the last one (nothing after signal)
-  if (parts.length > 1 && parts[parts.length - 1] === '' && parts.length > 2) {
-    parts.pop();
-  }
-  // If all static parts are empty, no template needed (pure dynamic)
-  if (parts.every(p => !p)) return undefined;
-  return parts;
-}
-
 export function bindText(
   node: Text | any,
   getter: () => string | number | boolean,
@@ -80,21 +54,24 @@ export function bindText(
   if (isSSR()) {
     const val = String(getter());
     node.nodeValue = val;
+    if (val === '') (node as any)._noopDynamic = true;
     const ctx = getCtx();
     if (ctx && signalRef) {
       const parent = node.parentNode;
       if (parent && typeof parent.setAttribute === 'function') {
         const parentNodeId = ensureNodeId(parent);
-        const childNodes = Array.from(parent.childNodes);
-        const childIndex = childNodes.indexOf(node);
-        const textParts = recordTextParts(childNodes, childIndex);
+        // Adjacent text nodes are merged by the HTML parser, so a bare child
+        // index is not a stable anchor. Emit an inert comment marker and make
+        // the binding point at it; the client reads/creates the text after it.
+        const anchor = document.createComment('noop-t');
+        parent.insertBefore(anchor, node);
+        const childIndex = Array.from(parent.childNodes).indexOf(anchor);
         ctx.bindings.push({
           nodeId: parentNodeId + '-t' + childIndex,
           type: 'text',
           signalRef,
           parentNodeId,
           childIndex,
-          ...(textParts ? { textParts } : {}),
         });
       }
     }
@@ -115,7 +92,7 @@ function setAttr(el: Element | any, attrName: string, val: string): void {
   } else if (attrName === 'value' && 'value' in el) {
     el.value = val;
   } else {
-    el.setAttribute(attrName, val);
+    safeSetAttribute(el, attrName, val);
   }
 }
 
@@ -130,13 +107,7 @@ function removeAttr(el: Element | any, attrName: string): void {
 }
 
 function styleObjToString(obj: Record<string, any>): string {
-  let css = '';
-  for (const key in obj) {
-    if (obj[key] === null || obj[key] === undefined) continue;
-    const prop = key.replace(/([A-Z])/g, '-$1').toLowerCase();
-    css += `${prop}:${obj[key]};`;
-  }
-  return css;
+  return styleObjectToString(obj);
 }
 
 export function bindAttribute(
@@ -147,7 +118,9 @@ export function bindAttribute(
 ): void {
   if (isSSR()) {
     const val = getter();
-    if (val === null || val === undefined) {
+    if (BOOLEAN_ATTRIBUTES.has(attrName.toLowerCase())) {
+      setBooleanAttribute(el, attrName, val);
+    } else if (val === null || val === undefined) {
       removeAttr(el, attrName);
     } else {
       setAttr(el, attrName, String(val));
@@ -169,7 +142,9 @@ export function bindAttribute(
     if (!firstRun && (el as any).isConnected === false) return;
     firstRun = false;
     const val = getter();
-    if (val === null || val === undefined) {
+    if (BOOLEAN_ATTRIBUTES.has(attrName.toLowerCase())) {
+      setBooleanAttribute(el, attrName, val);
+    } else if (val === null || val === undefined) {
       removeAttr(el, attrName);
     } else {
       setAttr(el, attrName, String(val));
@@ -186,9 +161,9 @@ export function bindStyle(
   if (isSSR()) {
     const val = getter();
     if (val && typeof val === 'object') {
-      el.setAttribute('style', styleObjToString(val));
+      safeSetAttribute(el, 'style', styleObjToString(val));
     } else if (val) {
-      el.setAttribute('style', String(val));
+      safeSetAttribute(el, 'style', String(val));
     }
     const ctx = getCtx();
     if (ctx && signalRef) {
@@ -210,9 +185,9 @@ export function bindStyle(
     if (val === null || val === undefined) {
       el.removeAttribute('style');
     } else if (typeof val === 'object') {
-      el.setAttribute('style', styleObjToString(val));
+      safeSetAttribute(el, 'style', styleObjToString(val));
     } else {
-      el.setAttribute('style', String(val));
+      safeSetAttribute(el, 'style', String(val));
     }
   });
   registerEffect(el, dispose);

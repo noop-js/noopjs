@@ -170,6 +170,23 @@ test.describe('Noop Blog client: none', () => {
   });
 });
 
+test.describe('Noop Blog SPA handler resumption', () => {
+  test('soft navigation to a resume page installs its handlers', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(300);
+
+    await page.evaluate(() => (window as any).__noop.navigate('/form'));
+    await page.waitForTimeout(800);
+
+    await expect(page.locator('h1')).toHaveText('Feedback Form');
+    const nameInput = page.locator('input').first();
+    await nameInput.fill('Navigated');
+    await expect(page.locator('p').first()).toContainText('Name:');
+    await expect(page.locator('p').first()).toContainText('Navigated');
+  });
+});
+
 test.describe('Noop Blog Multi-Signal Form (resume)', () => {
   test('form page serves SSR HTML with signal state', async ({ page }) => {
     await page.goto('/form');

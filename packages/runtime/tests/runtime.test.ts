@@ -419,3 +419,26 @@ describe('dev warnings', () => {
     delete (globalThis as any).__NOOP_DEV;
   });
 });
+
+describe('boolean attribute bindings', () => {
+  it('toggles boolean properties from a signal instead of writing "true"/"false"', () => {
+    const el = document.createElement('button');
+    document.body.appendChild(el);
+    const enabled = signal(false);
+    bindAttribute(el, 'disabled', () => enabled.get(), 'c0.disabled');
+
+    expect(el.disabled).toBe(false);
+    expect(el.hasAttribute('disabled')).toBe(false);
+
+    enabled.set(true);
+    flushPending();
+    expect(el.disabled).toBe(true);
+    expect(el.getAttribute('disabled')).toBe('');
+
+    enabled.set(false);
+    flushPending();
+    expect(el.disabled).toBe(false);
+    expect(el.hasAttribute('disabled')).toBe(false);
+    el.remove();
+  });
+});

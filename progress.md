@@ -1,5 +1,50 @@
 # NoopJS Build Progress
 
+## v3.0 — XSS-Free by Design (2026-11-25)
+
+### Prior-art research (OpenCode web search, 2026-11-25)
+- [X] Google internal “high-assurance web framework” claims near-elimination of XSS (compile-time conformance, SafeHtml types, Trusted Types, CSP) — internal, not open source
+- [X] Ogygia HMAC-signed capabilities cover islands/regions and batched hole fetches, not whole-page SPA swaps
+- [X] Marko/Turbo/Astro fail-closed behavior covers build/asset/marker mismatch, not provenance mismatch
+- [X] Encited (commercial) signs full rendered HTML server-side; no third-party OSS JS framework found signing a whole-page manifest
+- [X] NoopJS claim narrowed to: first open-source framework found that verifies a whole-page manifest and fails closed on provenance mismatch
+- [X] Public npm 2.0.0 and GitHub main identified as stale/vulnerable; workspace bumped to 3.0.0 with advisory
+
+### Security architecture
+- [X] Shared zero-dependency security kernel (`@noopjs/runtime/security`)
+- [X] Compile-time gates: inline handler strings, `javascript:` literals, `dangerouslySetInnerHTML` opt-in
+- [X] Safe props application (`applyProps`) for spreads; own keys only; no `on*` strings
+- [X] URL scheme allowlist + whitespace smuggling defense; `srcset` validation; style sanitization
+- [X] Attribute-name grammar; forbidden attrs (`srcdoc`, `innerHTML`, …)
+- [X] `target="_blank"` → `rel="noopener noreferrer"`
+- [X] Per-render random 64-bit provenance tokens (replaces guessable sequential ids)
+- [X] Manifest binds tag, attribute names, exact sensitive values, raw-text digests
+- [X] Fail-closed SPA navigation; structural root/state adjacency; single-use tokens; duplicate/tag/value forgery rejection
+- [X] State/document render-id binding + structural gate (defeats injected/parser-swallowed state)
+- [X] Trusted Types policies + inert `DOMParser` parse + node adoption (no live `innerHTML`)
+- [X] Handler code never executed from fetched state; handler pages hard-load
+- [X] SSR render lock prevents concurrent async/Suspense state leaks
+- [X] Reserved `data-n`/`data-noop-*`; validated element names; server `innerHTML` gate
+- [X] CSP nonce helpers (`buildPage`, `createPage`, `buildCsp`, `securityHeaders`, adapters)
+- [X] Raw HTML gated at compile + render; raw pages are hard-loaded, never trusted during soft navigation
+- [X] SSR comment escaping, attribute validation, state serialization hardening
+- [X] `noopjs audit` command; `no-raw-dom-sink` ESLint rule
+- [X] Adversarial unit tests: forged/replayed tokens, state spoofing, URL smuggling, raw-text tampering, template content
+
+### Performance & adoption
+- [X] Reproducible benchmark harness (`npm run bench`) + checked-in results
+- [X] Measured: ~2,000 SSR renders/s (100 rows), ~2,600 compiles/s, 5.7 KB gzip SPA runtime
+- [X] Measured page payloads: 0 KB static JS, ~1.3 KB gzip resume page
+- [X] README + SECURITY.md + `docs/security.html` rewritten around the contract
+- [X] Version bump to 3.0.0 across the workspace
+
+### Verification
+- [X] Unit suite: 269 tests passing (19 files)
+- [X] E2E suite: 24 tests passing with strict nonce CSP
+- [X] `noopjs audit` clean on all examples
+
+---
+
 > **Status Key:** `[ ]` — Pending &nbsp; `[~]` — In Progress &nbsp; `[X]` — Complete
 
 ---

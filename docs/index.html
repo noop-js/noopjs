@@ -244,6 +244,7 @@
       </div>
       <div class="nav-section">
         <div class="nav-section-title">Server-Side Rendering</div>
+        <a href="security.html" class="nav-item">Security</a>
         <a href="#ssr-overview" class="nav-item">Overview</a>
         <a href="#ssr-setup" class="nav-item">Setup</a>
         <a href="#ssr-routing" class="nav-item">Routing</a>
@@ -885,7 +886,7 @@ export async function render() {
       <h3>Full Server Example (Node.js + Express)</h3>
       <pre><code>// server.ts
 import express from 'express';
-import { createExpressMiddleware } from '@noopjs/server';
+import { renderToString, createPage } from '@noopjs/server';
 import { noopVite } from '@noopjs/vite';
 import { createServer } from 'vite';
 import Counter from './src/counter.noop';
@@ -901,20 +902,12 @@ app.use(vite.middlewares);
 
 // SSR route
 app.get('/', async (req, res) => {
-  const { html, state } = await renderToString(Counter);
-  res.send(`
-    &lt;!DOCTYPE html&gt;
-    &lt;html&gt;
-    &lt;head&gt;&lt;title&gt;NoopJS SSR&lt;/title&gt;&lt;/head&gt;
-    &lt;body&gt;
-      &lt;div id="root"&gt;${html}&lt;/div&gt;
-      &lt;script id="__NOOP_STATE__" type="application/json"&gt;
-        ${JSON.stringify(state)}
-      &lt;/script&gt;
-      &lt;script type="module" src="/src/main.ts"&gt;&lt;/script&gt;
-    &lt;/body&gt;
-    &lt;/html&gt;
-  `);
+  const result = await renderToString(Counter);
+
+  // createPage escapes state, adds a per-response nonce and strict headers.
+  // Never interpolate JSON.stringify(state) into a script tag yourself.
+  const { html, headers } = createPage(result, { csp: true });
+  res.set(headers).send(html);
 });
 
 app.listen(3000);</code></pre>
@@ -1011,11 +1004,16 @@ const stream = await renderToStream(Page);
 stream.pipeTo(new WritableStream({ write(chunk) { res.write(chunk); } }));</code></pre>
 
       <h3>Caching</h3>
+      <p>
+        <strong>Do not cache or statically pre-render pages that rely on provenance
+        tokens across users.</strong> The manifest is a per-render capability; a cached
+        document shares its tokens and nonce with every reader. Cache data or
+        component output, then render the state-bearing page per request.
+      </p>
       <pre><code>import { cacheRender } from '@noopjs/server';
 
-const result = cacheRender({ ttl: 60000, key: 'homepage' }, () =>
-  renderToString(HomePage)
-);</code></pre>
+// Cache the data layer, not the token-bearing HTML.
+const posts = cacheRender({ ttl: 60000, key: 'posts' }, () => loadPosts());</code></pre>
     </section>
 
     <!-- ──────────────────── VITE PLUGIN ──────────────────── -->

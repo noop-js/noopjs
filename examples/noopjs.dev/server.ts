@@ -2,7 +2,7 @@ import { createServer } from 'vite';
 import { noopVite } from '@noopjs/vite';
 import { createTailwindResolver } from '@noopjs/compiler';
 import tailwindcss from '@tailwindcss/vite';
-import { renderToString, generatePageBootstrap, type ClientLevel } from '@noopjs/server';
+import { renderToString, generatePageBootstrap, buildCsp, createNonce, securityHeaders, type ClientLevel } from '@noopjs/server';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -32,7 +32,7 @@ async function start() {
     configFile: false,
     plugins: [
       tailwindcss(),
-      noopVite({ ssr: true, tokenResolvers: [createTailwindResolver()] }),
+      noopVite({ ssr: true, tokenResolvers: [createTailwindResolver()], allowUnsafeHTML: true }),
     ],
     server: { middlewareMode: true, allowedHosts: ['noopjs.dev', 'www.noopjs.dev'] },
     appType: 'custom',
@@ -86,33 +86,32 @@ async function start() {
         const result = await renderToString(
           entry.component,
           entry.props,
-          { clientLevel },
+          { clientLevel, allowUnsafeHTML: true },
         );
 
-        const bootstrap = generatePageBootstrap(result.state, clientLevel);
+        const nonce = createNonce();
+        const bootstrap = generatePageBootstrap(result.state, clientLevel, { nonce });
         const clientScript = (clientLevel === 'spa' || clientLevel === 'full')
-          ? '<script type="module" src="/src/main.ts"></script>' : '';
+          ? `<script type="module" nonce="${nonce}" src="/src/main.ts"></script>` : '';
 
         const stateJson = JSON.stringify(result.state)
           .replace(/</g, '\\u003C').replace(/>/g, '\\u003E').replace(/-->/g, '--\\>');
         const stateScript = clientLevel !== 'none'
-          ? `<script id="__NOOP_STATE__" type="application/json">${stateJson}</script>`
+          ? `<script id="__NOOP_STATE__" type="application/json" nonce="${nonce}">${stateJson}</script>`
           : '';
 
         const desc = entry.pageDescription ? escapeHtml(entry.pageDescription) : '';
 
-        let html = template
-          .replace('<!--ssr-content-->', result.html)
-          .replace('<!--client-script-->', clientScript);
+        let html = template.replace('<!--ssr-content-->', result.html);
 
         // Inject into <head> and </body>
         const headInsert = (styleTag ? styleTag + '\n' : '') +
           (desc ? `<meta name="description" content="${desc}" />\n` : '');
         html = html.replace('</head>', headInsert + '</head>');
 
-        const bodyInsert = (stateScript ? stateScript + '\n' : '') +
-          (bootstrap ? bootstrap + '\n' : '');
-        html = html.replace('</body>', bodyInsert + '</body>');
+        // State must be the root's immediate next element sibling for the
+        // client's provenance structural check; put it at the placeholder.
+        html = html.replace('<!--client-script-->', stateScript + '\n' + bootstrap + '\n' + clientScript);
 
         // Strip Vite client injection
         html = html
@@ -127,13 +126,15 @@ async function start() {
           );
         }
 
-        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.writeHead(200, {
+          ...securityHeaders({ csp: true, nonce, cspPolicy: buildCsp(nonce) + "; connect-src 'self' ws: http://localhost:*" }),
+        });
         res.end(html);
       });
     } catch (err) {
       console.error(err);
-      res.writeHead(500, { 'Content-Type': 'text/html' });
-      res.end(String(err));
+      res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('<!DOCTYPE html><html><body><h1>Internal Server Error</h1></body></html>');
     }
   });
 

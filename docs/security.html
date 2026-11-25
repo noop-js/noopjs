@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoopJS — XSS-Free by Design</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #12151d;
+      --border: #232833;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --accent: #ffb020;
+      --green: #3ddc97;
+      --red: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 880px;
+      padding: 48px 24px 96px;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    h1 { font-size: 2.2rem; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+    h2 { font-size: 1.35rem; margin: 48px 0 12px; border-top: 1px solid var(--border); padding-top: 28px; }
+    h3 { font-size: 1.05rem; margin: 28px 0 8px; }
+    p, li { color: var(--muted); }
+    strong { color: var(--text); }
+    code {
+      background: #1a1e28; border: 1px solid var(--border); border-radius: 6px;
+      padding: 1px 6px; font-size: 0.88em; color: #ffd479;
+    }
+    pre {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px 18px; overflow-x: auto; color: #cfd6e4;
+    }
+    pre code { background: none; border: none; padding: 0; color: inherit; }
+    .lede { font-size: 1.12rem; color: var(--text); margin: 16px 0 32px; }
+    .tag {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      background: rgba(61, 220, 151, 0.12); color: var(--green);
+      border: 1px solid rgba(61, 220, 151, 0.35); font-size: 0.78rem; font-weight: 700;
+      letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 20px 0; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h3 { margin: 0 0 6px; color: var(--text); }
+    .card p { margin: 0; font-size: 0.93rem; }
+    table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 0.93rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text); font-weight: 600; }
+    td { color: var(--muted); }
+    .ok { color: var(--green); font-weight: 600; }
+    .no { color: var(--red); font-weight: 600; }
+    .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 18px 0; }
+    .step { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 0.86rem; color: var(--text); }
+    .arrow { color: var(--muted); }
+    footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border); padding-top: 20px; }
+  </style>
+</head>
+<body>
+  <span class="tag">Security architecture</span>
+  <h1>XSS-free by design.</h1>
+  <p class="lede">
+    NoopJS is an open-source framework where “data must never become executable
+    markup” is an architectural property of the render pipeline — not a
+    sanitizer you remember to call.
+  </p>
+
+  <p>
+    Frameworks usually give you an escaping function, an <code>innerHTML</code>
+    escape hatch, and a warning in the docs. NoopJS owns the compiler, the SSR
+    renderer, the resumption protocol and the router, so it can enforce the
+    rule at every layer that can write to the DOM.
+  </p>
+
+  <h2>The one-sentence contract</h2>
+  <div class="card">
+    <p style="font-size:1.05rem;color:var(--text)">
+      <strong>Data can become text or a validated attribute value. It can never
+      become executable markup — unless a build explicitly opts into a trusted
+      raw region.</strong>
+    </p>
+  </div>
+
+  <h2>Prior art, honestly</h2>
+  <p>
+    This is not the first framework to pursue XSS-freedom.
+    <a href="https://bughunters.google.com/blog/secure-by-design-googles-blueprint-for-a-high-assurance-web-framework">Google’s
+    internal high-assurance framework</a> claims near-elimination of XSS with
+    compile-time conformance, safe HTML types, Trusted Types and strict CSP — but
+    it is not open source. <a href="https://ogygia.puruvj.dev/docs/regions/regions">Ogygia</a>
+    signs per-island capabilities; <a href="https://markojs.com/docs/explanation/patch-protocol">Marko</a>
+    and <a href="https://turbo.hotwired.dev/handbook/drive">Turbo</a> full-load on
+    build/asset mismatches. NoopJS’s narrower claim is whole-page tree
+    authentication with fail-closed provenance, open source and on by default.
+    “First and only” is not a claim this project makes.
+  </p>
+
+  <h2>Five layers of enforcement</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>1 · Compile time</h3>
+      <p>Inline handler strings, <code>javascript:</code> literals and
+      <code>dangerouslySetInnerHTML</code> fail the build. Props spreads compile
+      through <code>applyProps</code>, never a raw attribute loop.</p>
+    </div>
+    <div class="card">
+      <h3>2 · Render time</h3>
+      <p>Text and attributes are escaped. Inline event attributes are never
+      emitted. URL schemes and CSS values are validated. New-tab links get
+      <code>noopener noreferrer</code>.</p>
+    </div>
+    <div class="card">
+      <h3>3 · Serialization</h3>
+      <p>State is JSON inside a <code>type="application/json"</code> script,
+      with <code>&lt;</code> and <code>&gt;</code> escaped. It is data, never
+      interpolated into JavaScript.</p>
+    </div>
+    <div class="card">
+      <h3>4 · Navigation</h3>
+      <p>Every element carries an unguessable per-render token. The client
+      parses in an inert document, verifies the canonical root/state shape,
+      removes anything unproven, restores exact sensitive values, and fails
+      closed to a full page load. Raw HTML and handler pages are never soft-navigated.</p>
+    </div>
+    <div class="card">
+      <h3>5 · Browser</h3>
+      <p>A strict CSP with a per-response nonce plus Trusted Types makes the
+      NoopJS verifier the only route HTML can take into the live DOM.</p>
+    </div>
+  </div>
+
+  <h2>How an SPA page swap is proven</h2>
+  <div class="flow">
+    <span class="step">SSR emits token per element</span>
+    <span class="arrow">→</span>
+    <span class="step">Manifest binds tag + attrs + sensitive values + text digests</span>
+    <span class="arrow">→</span>
+    <span class="step">Client parses inertly</span>
+    <span class="arrow">→</span>
+    <span class="step">Verify tokens, tags, attrs, values</span>
+    <span class="arrow">→</span>
+    <span class="step">Adopt nodes</span>
+  </div>
+  <p>
+    A forged <code>data-n="0"</code> cannot survive: tokens include a random
+    64-bit render id, are single-use, and sensitive values are restored from
+    the server-authored manifest. Mutation-XSS payloads that rely on the
+    browser re-parsing a sanitized string have no string to confuse — the tree
+    is parsed once and only server-authored nodes are adopted.
+  </p>
+
+  <h2>What is prevented</h2>
+  <table>
+    <thead><tr><th>Attack class</th><th>Control</th></tr></thead>
+    <tbody>
+      <tr><td>Reflected / stored XSS via interpolation</td><td class="ok">Escaped text, <code>nodeValue</code></td></tr>
+      <tr><td>XSS via dynamic attributes</td><td class="ok">Name grammar, no event attrs, URL allowlist</td></tr>
+      <tr><td>Spread-prop XSS</td><td class="ok"><code>applyProps</code> ignores <code>on*</code> strings</td></tr>
+      <tr><td>mXSS / parser confusion on swaps</td><td class="ok">Inert parse + provenance + exact values</td></tr>
+      <tr><td>DOM clobbering</td><td class="ok">Sensitive values restored from manifest</td></tr>
+      <tr><td>State-script breakout</td><td class="ok">JSON script with escaped delimiters</td></tr>
+      <tr><td>Tabnabbing</td><td class="ok"><code>rel="noopener noreferrer"</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>What is not prevented</h2>
+  <p>
+    No framework can prevent these, and NoopJS does not pretend to:
+  </p>
+  <ul>
+    <li><strong>Raw HTML you declare trusted</strong> (<code>allowUnsafeHTML</code>, at build time and render time). Sanitize user data first; such pages are hard-loaded, never soft-navigated.</li>
+    <li><strong>Direct DOM APIs in app code</strong> — <code>el.innerHTML</code>, <code>eval</code>, <code>document.write</code>. Run <code>noopjs audit</code>; enforce Trusted Types.</li>
+    <li><strong>Malicious dependencies</strong> running with your origin's privileges.</li>
+    <li><strong>A compromised server or TLS termination.</strong></li>
+    <li><strong>Business-logic attacks</strong> (CSRF, authorization). NoopJS does not replace server-side authorization.</li>
+    <li><strong>Cached or pre-rendered token-bearing pages.</strong> Cache data, not per-render HTML; tokens and nonces are capabilities.</li>
+  </ul>
+
+  <h2>Verify it</h2>
+  <pre><code>npm test                 # 269 unit tests, including the payload corpus
+npm run test:e2e         # 24 browser tests
+npm run bench            # measured payload + throughput
+node packages/cli/bin/noopjs.mjs audit   # scan your app</code></pre>
+  <p>
+    The full threat model and disclosure process are in
+    <a href="../SECURITY.md">SECURITY.md</a>.
+  </p>
+
+  <footer>
+    NoopJS 3.0 · XSS-free by design · <a href="index.html">Documentation</a>
+  </footer>
+</body>
+</html>

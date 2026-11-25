@@ -1,16 +1,35 @@
 /**
  * Minimal server-side DOM shim for NoopJS SSR.
  * Implements just enough of the DOM API for compiled NoopJS components.
+ *
+ * Every element receives an unguessable, per-render `data-n` provenance token.
+ * The token plus the element's tag, attribute names, security-sensitive
+ * attribute values and raw-text digest are recorded in the render manifest.
+ * The client refuses to mount markup that does not match that manifest.
  */
+import {
+  applyTabnabbingGuard,
+  hashString,
+  isSafeAttributeName,
+  isSafeAttributeValue,
+  RAW_TEXT_TAGS,
+  securityWarn,
+} from '@noopjs/runtime/security';
 
 export interface NodeManifestEntry {
   tag: string;
   attrs: string[];
+  /** Exact server-emitted values for security-sensitive attributes. */
+  vals?: Record<string, string>;
+  /** Content digest for raw-text elements (style, script, textarea, …). */
+  text?: string;
 }
 
 export interface SentinelHost {
-  allocateSentinelId(tag: string): number;
-  recordNodeAttribute(sentinelId: number, attr: string): void;
+  allocateSentinelId(tag: string): string;
+  recordNodeAttribute(token: string, tag: string, attr: string, value: string): void;
+  recordNodeText(token: string, digest: string): void;
+  markRawHtml(): void;
 }
 
 export class ServerTextNode {
@@ -19,6 +38,11 @@ export class ServerTextNode {
   _value: string;
   parentNode: ServerElement | null = null;
   _noopNodeId: string | null = null;
+  /** True when this node is a dynamic binding that may legitimately be empty.
+   *  An empty text node is dropped by the HTML parser, which would shift every
+   *  following child index. Emitting a zero-width anchor keeps indices stable;
+   *  the first client update replaces it. */
+  _noopDynamic: boolean = false;
 
   constructor(text: string) {
     this._value = text;
@@ -33,10 +57,15 @@ export class ServerTextNode {
   }
 
   toHTML(): string {
+    if (this._value === '' && this._noopDynamic) return '\u200B';
     return escapeHtml(this._value);
   }
 
   serialize(writer: StreamWriter): void {
+    if (this._value === '' && this._noopDynamic) {
+      writer.write('\u200B');
+      return;
+    }
     writer.write(escapeHtml(this._value));
   }
 }
@@ -47,17 +76,22 @@ export class ServerComment {
   _value: string;
   parentNode: ServerElement | null = null;
   _noopNodeId: string | null = null;
+  /** True when this node is a dynamic binding that may legitimately be empty.
+   *  An empty text node is dropped by the HTML parser, which would shift every
+   *  following child index. Emitting a zero-width anchor keeps indices stable;
+   *  the first client update replaces it. */
+  _noopDynamic: boolean = false;
 
   constructor(text: string) {
     this._value = text;
   }
 
   toHTML(): string {
-    return `<!--${this._value}-->`;
+    return `<!--${escapeComment(this._value)}-->`;
   }
 
   serialize(writer: StreamWriter): void {
-    writer.write(`<!--${this._value}-->`);
+    writer.write(`<!--${escapeComment(this._value)}-->`);
   }
 }
 
@@ -75,20 +109,37 @@ export class ServerElement {
   _noopNodeId: string | null = null;
   _isFragment: boolean = false;
   _isFlushPoint: boolean = false;
-  className: string = '';
+  private _className: string = '';
   private _innerHTMLValue: string = '';
   _textContent: string = '';
   _textNode: ServerTextNode | null = null;
+
+  get className(): string {
+    return this._className;
+  }
+
+  set className(value: string) {
+    this._className = value == null ? '' : String(value);
+    if (this._sentinelId && this._sentinelHost) {
+      this._sentinelHost.recordNodeAttribute(this._sentinelId, this.tagName.toLowerCase(), 'class', this._className);
+    }
+  }
 
   get innerHTML(): string {
     return this._innerHTMLValue || '';
   }
 
   set innerHTML(val: string) {
+    if ((globalThis as any).__NOOP_ALLOW_UNSAFE_HTML !== true) {
+      throw new Error(
+        '[Noop] innerHTML is disabled. Raw HTML requires allowUnsafeHTML: true in the build and in renderToString/renderToStream.',
+      );
+    }
     this._textContent = '';
     this._textNode = null;
     this.children = [];
     this._innerHTMLValue = val;
+    this._sentinelHost?.markRawHtml();
   }
 
   get value(): string {
@@ -98,7 +149,7 @@ export class ServerElement {
   set value(val: string) {
     this.setAttribute('value', val);
   }
-  _sentinelId: number = -1;
+  _sentinelId: string | null = null;
   _sentinelActive: boolean = false;
   _sentinelHost: SentinelHost | null = null;
 
@@ -128,16 +179,37 @@ export class ServerElement {
   }
 
   constructor(tagName: string) {
+    if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(String(tagName))) {
+      throw new Error(`[Noop] Invalid element name: ${String(tagName)}`);
+    }
     this.tagName = tagName.toUpperCase();
   }
 
   setAttribute(name: string, value: string): void {
-    if (name === 'class' || name === 'className') {
-      this.className = value;
+    if (name === 'data-n') return; // provenance is emitted by _attrs only
+    if (name === 'data-noop-raw' && (globalThis as any).__NOOP_ALLOW_UNSAFE_HTML !== true) {
+      securityWarn('Refusing data-noop-raw without allowUnsafeHTML');
+      return;
     }
-    this.attributes.set(name, value);
-    if (this._sentinelActive && this._sentinelId >= 0 && this._sentinelHost) {
-      this._sentinelHost.recordNodeAttribute(this._sentinelId, name);
+    if (!isSafeAttributeName(name)) {
+      securityWarn(`Refusing unsafe attribute "${String(name)}" on <${this.tagName.toLowerCase()}>`);
+      return;
+    }
+    const tag = this.tagName.toLowerCase();
+    if (!isSafeAttributeValue(tag, name, value)) {
+      securityWarn(`Refusing unsafe value for ${tag}[${name}]`, value);
+      this.attributes.delete(name);
+      return;
+    }
+    const str = value == null ? '' : String(value);
+    if (name === 'class' || name === 'className') {
+      this.className = str;
+    } else {
+      this.attributes.set(name, str);
+    }
+    applyTabnabbingGuard(this, name, str);
+    if (this._sentinelActive && this._sentinelId && this._sentinelHost) {
+      this._sentinelHost.recordNodeAttribute(this._sentinelId, tag, name, str);
     }
   }
 
@@ -149,7 +221,39 @@ export class ServerElement {
   }
 
   removeAttribute(name: string): void {
+    if (name === 'class' || name === 'className') {
+      this._className = '';
+      return;
+    }
     this.attributes.delete(name);
+  }
+
+  hasAttribute(name: string): boolean {
+    if (name === 'class' || name === 'className') return this._className !== '';
+    return this.attributes.has(name);
+  }
+
+  toggleAttribute(name: string, force?: boolean): boolean {
+    const next = force === undefined ? !this.hasAttribute(name) : !!force;
+    if (next) this.setAttribute(name, '');
+    else this.removeAttribute(name);
+    return next;
+  }
+
+  append(...nodes: (ServerElement | ServerTextNode | ServerComment | string | null | undefined)[]): void {
+    for (const node of nodes) {
+      if (node == null) continue;
+      this.appendChild(typeof node === 'string' ? new ServerTextNode(node) : node);
+    }
+  }
+
+  prepend(...nodes: (ServerElement | ServerTextNode | ServerComment | string | null | undefined)[]): void {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const node = nodes[i];
+      if (node == null) continue;
+      const child = typeof node === 'string' ? new ServerTextNode(node) : node;
+      this.insertBefore(child, this.children[0] ?? null);
+    }
   }
 
   appendChild(child: ServerElement | ServerTextNode | ServerComment | null | undefined): void {
@@ -253,6 +357,7 @@ export class ServerElement {
   }
 
   private _serializeChildren(writer: StreamWriter): void {
+    this._recordRawTextDigest();
     if (this._innerHTMLValue) {
       writer.write(this._innerHTMLValue);
       return;
@@ -267,9 +372,9 @@ export class ServerElement {
       const selectValue = this.attributes.get('value')!;
       for (const child of this.children) {
         if (child instanceof ServerElement && child.tagName === 'OPTION') {
-          child.attributes.delete('selected');
-          if (child.attributes.get('value') === selectValue) {
-            child.attributes.set('selected', '');
+          child.removeAttribute('selected');
+          if (child.getAttribute('value') === selectValue) {
+            child.setAttribute('selected', '');
           }
         }
       }
@@ -282,21 +387,37 @@ export class ServerElement {
     }
   }
 
+  private _rawTextDigest(): string {
+    if (this._innerHTMLValue) return this._innerHTMLValue;
+    if (this._textContent) return this._textContent;
+    return this.children.map(c => (c as any)._value ?? '').join('');
+  }
+
+  private _recordRawTextDigest(): void {
+    if (!this._sentinelId || !this._sentinelHost) return;
+    const tag = this.tagName.toLowerCase();
+    if (!RAW_TEXT_TAGS.has(tag)) return;
+    this._sentinelHost.recordNodeText(this._sentinelId, hashString(this._rawTextDigest()));
+  }
+
   private _attrs(): string {
     const parts: string[] = [];
+    // Emit the server token first: if an app-supplied attribute tries to spoof
+    // data-n, the HTML parser keeps the first occurrence (ours).
+    if (this._sentinelId) {
+      parts.push(` data-n="${escapeAttr(this._sentinelId)}"`);
+    }
     if (this.className) {
       parts.push(` class="${escapeAttr(this.className)}"`);
     }
     for (const [key, val] of this.attributes) {
       parts.push(` ${key}="${escapeAttr(val)}"`);
     }
-    if (this._sentinelId >= 0) {
-      parts.push(` data-n="${this._sentinelId}"`);
-    }
     return parts.join('');
   }
 
   private _innerHTML(): string {
+    this._recordRawTextDigest();
     if (this._innerHTMLValue) return this._innerHTMLValue;
     if (this._textContent) return escapeHtml(this._textContent);
 
@@ -305,9 +426,9 @@ export class ServerElement {
       const selectValue = this.attributes.get('value')!;
       for (const child of this.children) {
         if (child instanceof ServerElement && child.tagName === 'OPTION') {
-          child.attributes.delete('selected');
-          if (child.attributes.get('value') === selectValue) {
-            child.attributes.set('selected', '');
+          child.removeAttribute('selected');
+          if (child.getAttribute('value') === selectValue) {
+            child.setAttribute('selected', '');
           }
         }
       }
@@ -315,6 +436,45 @@ export class ServerElement {
 
     return this.children.map(c => c.toHTML()).join('');
   }
+}
+
+// Boolean HTML properties map to attribute presence. The compiler assigns
+// properties for ergonomics (`el.disabled = true`), so the server shim must
+// translate them back into attributes for SSR and the render manifest.
+const BOOLEAN_PROPERTIES: [string, string][] = [
+  ['disabled', 'disabled'],
+  ['checked', 'checked'],
+  ['selected', 'selected'],
+  ['readOnly', 'readonly'],
+  ['readonly', 'readonly'],
+  ['required', 'required'],
+  ['multiple', 'multiple'],
+  ['hidden', 'hidden'],
+  ['open', 'open'],
+  ['autofocus', 'autofocus'],
+  ['formNoValidate', 'formnovalidate'],
+  ['formnovalidate', 'formnovalidate'],
+  ['isMap', 'ismap'],
+  ['ismap', 'ismap'],
+  ['itemScope', 'itemscope'],
+  ['itemscope', 'itemscope'],
+  ['loop', 'loop'],
+  ['muted', 'muted'],
+  ['noValidate', 'novalidate'],
+  ['novalidate', 'novalidate'],
+];
+
+for (const [prop, attr] of BOOLEAN_PROPERTIES) {
+  Object.defineProperty(ServerElement.prototype, prop, {
+    configurable: true,
+    enumerable: false,
+    get(this: ServerElement) {
+      return this.hasAttribute(attr);
+    },
+    set(this: ServerElement, value: any) {
+      this.toggleAttribute(attr, !!value);
+    },
+  });
 }
 
 export class ServerDocument {
@@ -393,4 +553,10 @@ function escapeAttr(s: string): string {
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Comments cannot contain `--` or end with `-` (HTML spec), and `>` is
+ *  escaped so a comment can never be closed early. */
+function escapeComment(s: string): string {
+  return s.replace(/--/g, '- -').replace(/-$/g, '- ').replace(/>/g, '&gt;');
 }

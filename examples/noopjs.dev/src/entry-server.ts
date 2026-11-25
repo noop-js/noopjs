@@ -19,7 +19,7 @@ export async function render(routeName: string, params: Record<string, string>):
         clientLevel: (HomePage as any).clientLevel || 'spa',
         pageTitle: 'NoopJS — The Zero-Runtime Framework',
         pageDescription:
-          'NoopJS — A zero-runtime JavaScript framework. Ships 0 KB on static pages, 466 B on interactive. True resumability, no hydration.',
+          'NoopJS — A zero-runtime JavaScript framework. Ships 0 KB on static pages and ~1.3 KB gzip on an interactive page. True resumability, no hydration.',
       };
     case 'blog-index':
       return {

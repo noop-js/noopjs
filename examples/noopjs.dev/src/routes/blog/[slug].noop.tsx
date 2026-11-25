@@ -40,6 +40,7 @@ export default function BlogPost(props: { slug: string }) {
       <main className="max-w-4xl mx-auto px-6 pt-20 pb-24">
         <div className="text-xs text-gray-500 mb-4">{post.date}</div>
         <h1 className="text-4xl sm:text-5xl font-black tracking-tight mb-8">{post.title}</h1>
+        {/* @noop-trusted-html — post.content is authored in src/content/blog.ts and never user-supplied */}
         <div className="prose prose-invert max-w-none text-gray-300 leading-relaxed space-y-4 text-lg" dangerouslySetInnerHTML={{ __html: post.content }} />
         <div className="mt-12 pt-8 border-t border-gray-800">
           <a href="/blog" className="text-amber-400 hover:text-amber-300 text-sm font-medium">&larr; Back to blog</a>

@@ -1,6 +1,6 @@
 import { createServer } from 'vite';
 import { noopVite } from '@noopjs/vite';
-import { generatePageBootstrap, type ClientLevel } from '@noopjs/server';
+import { generatePageBootstrap, buildCsp, createNonce, securityHeaders, type ClientLevel } from '@noopjs/server';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -38,25 +38,25 @@ async function start() {
           const { render } = await vite.ssrLoadModule('/src/entry-server.ts');
           const rendered = await render();
           const clientLevel: ClientLevel = rendered.clientLevel;
+          const nonce = createNonce();
+          const nonceAttr = ` nonce="${nonce}"`;
           const stateScript = clientLevel !== 'none'
-            ? `<script id="__NOOP_STATE__" type="application/json">${
+            ? `<script id="__NOOP_STATE__" type="application/json"${nonceAttr}>${
                 JSON.stringify(rendered.state)
                   .replace(/</g, '\\u003C')
                   .replace(/>/g, '\\u003E')
                   .replace(/-->/g, '--\\>')
               }</script>`
             : '';
-          const bootstrap = generatePageBootstrap(rendered.state, clientLevel);
+          const bootstrap = generatePageBootstrap(rendered.state, clientLevel, { nonce });
           const clientScript = (clientLevel === 'spa' || clientLevel === 'full')
-            ? '<script type="module" src="/src/main.ts"></script>' : '';
+            ? `<script type="module" nonce="${nonce}" src="/src/main.ts"></script>` : '';
           const html = template
             .replace('<!--ssr-content-->', rendered.html)
-            .replace('<!--client-script-->', clientScript)
-            .replace('</body>', stateScript + '\n' + bootstrap + '\n</body>');
-          const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'";
+            .replace('<!--client-script-->', stateScript + '\n' + bootstrap + '\n' + clientScript);
+          const csp = buildCsp(nonce) + "; connect-src 'self' ws: http://localhost:*";
           res.writeHead(200, {
-            'Content-Type': 'text/html',
-            'Content-Security-Policy': csp,
+            ...securityHeaders({ csp: true, nonce, cspPolicy: csp }),
           });
           res.end(html);
         } else {

@@ -2,7 +2,7 @@ import { createServer, build, preview } from 'vite';
 import { noopVite } from '@noopjs/vite';
 import { resolve } from 'path';
 
-export type Command = 'dev' | 'build' | 'preview' | 'generate' | 'analyze' | 'check' | 'init';
+export type Command = 'dev' | 'build' | 'preview' | 'generate' | 'analyze' | 'check' | 'init' | 'audit';
 
 export async function runCommand(command?: Command, args: string[] = []) {
   switch (command) {
@@ -34,6 +34,10 @@ export async function runCommand(command?: Command, args: string[] = []) {
       await runInit();
       break;
     }
+    case 'audit': {
+      await runAudit(args);
+      break;
+    }
     default: {
       printHelp();
       return;
@@ -52,6 +56,7 @@ export function printHelp() {
   console.log('  noopjs analyze          Bundle size report');
   console.log('  noopjs check            Type-check all .noop files');
   console.log('  noopjs init             Initialize a new project');
+  console.log('  noopjs audit [--json]   Audit .noop files for unsafe sinks');
   console.log('');
 }
 
@@ -329,8 +334,7 @@ async function startDev() {
         const html = template
           .replace('<!--ssr-content-->', result.html)
           .replace('</head>', prefetchLinks ? `  ${prefetchLinks}\n  </head>` : '</head>')
-          .replace('<!--client-script-->', clientScript)
-          .replace('</body>', stateScript + '\n' + bootstrap + '\n</body>');
+          .replace('<!--client-script-->', stateScript + '\n' + bootstrap + '\n' + clientScript);
 
         res.writeHead(200, { 'Content-Type': 'text/html' });
         res.end(html);
@@ -386,4 +390,86 @@ async function runPreview() {
   });
 
   server.printUrls();
+}
+
+
+// ── Security audit ─────────────────────────────────────────
+interface AuditFinding {
+  severity: 'high' | 'medium' | 'info';
+  file: string;
+  line: number;
+  rule: string;
+  message: string;
+}
+
+const AUDIT_RULES: { rule: string; severity: AuditFinding['severity']; re: RegExp; message: string }[] = [
+  { rule: 'no-raw-html', severity: 'high', re: /dangerouslySetInnerHTML/g, message: 'Raw HTML sink; only enable allowUnsafeHTML for server-authored content.' },
+  { rule: 'no-inner-html', severity: 'high', re: /\b(?:innerHTML|outerHTML)\s*=/g, message: 'Direct HTML assignment bypasses NoopJS escaping. Use JSX/children.' },
+  { rule: 'no-document-write', severity: 'high', re: /document\.write(?:ln)?\s*\(/g, message: 'document.write parses attacker-controlled markup.' },
+  { rule: 'no-eval', severity: 'high', re: /\beval\s*\(|new\s+Function\s*\(/g, message: 'Dynamic code execution is incompatible with a strict CSP.' },
+  { rule: 'no-inline-handler', severity: 'high', re: /setAttribute\s*\(\s*['"`]on/gi, message: 'Inline event-handler attribute; use an onEvent={function} prop.' },
+  { rule: 'no-javascript-url', severity: 'high', re: /['"`]javascript:[^'"`]*['"`]/gi, message: 'javascript: URL literal.' },
+  { rule: 'no-unsafe-spread', severity: 'info', re: /\{\.\.\.[A-Za-z_$][\w$]*\}/g, message: 'Spread props are applied through applyProps(); event handlers from data are ignored.' },
+];
+
+async function runAudit(args: string[]): Promise<void> {
+  const fs = await import('fs');
+  const path = await import('path');
+  const root = process.cwd();
+  const json = args.includes('--json');
+  const findings: AuditFinding[] = [];
+  let scanned = 0;
+
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.noop\.(tsx|ts)$/.test(entry.name)) {
+        scanned++;
+        const source = fs.readFileSync(full, 'utf8');
+        const lines = source.split('\n');
+        for (let i = 0; i < lines.length; i++) {
+          const trusted = /@noop-trusted-html/.test(lines[i]) || /@noop-trusted-html/.test(lines[i - 1] || '');
+          for (const rule of AUDIT_RULES) {
+            if (trusted && (rule.rule === 'no-raw-html' || rule.rule === 'no-javascript-url')) continue;
+            rule.re.lastIndex = 0;
+            if (rule.re.test(lines[i])) {
+              findings.push({
+                severity: rule.severity,
+                file: path.relative(root, full),
+                line: i + 1,
+                rule: rule.rule,
+                message: rule.message,
+              });
+            }
+          }
+        }
+      }
+    }
+  };
+
+  walk(root);
+
+  if (json) {
+    console.log(JSON.stringify({ scanned, findings }, null, 2));
+  } else {
+    console.log(`\nNoopJS security audit — ${scanned} file${scanned === 1 ? '' : 's'} scanned\n`);
+    if (findings.length === 0) {
+      console.log('  ✓ No unsafe sinks found.\n');
+    } else {
+      for (const finding of findings) {
+        const mark = finding.severity === 'high' ? '✗' : finding.severity === 'medium' ? '!' : 'i';
+        console.log(`  ${mark} ${finding.file}:${finding.line}  [${finding.rule}]`);
+        console.log(`    ${finding.message}`);
+      }
+      const high = findings.filter(f => f.severity === 'high').length;
+      console.log(`\n  ${high} high-severity finding${high === 1 ? '' : 's'}.\n`);
+    }
+  }
+
+  if (findings.some(f => f.severity === 'high')) {
+    process.exitCode = 1;
+  }
 }

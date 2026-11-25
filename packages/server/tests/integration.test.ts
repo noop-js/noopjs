@@ -190,8 +190,10 @@ describe('NoopCSS: atomic CSS extraction', () => {
     `;
     const result = compile(source);
 
-    // Dynamic (identifier reference) → inline style
-    expect(result.code).toContain('setAttribute(\'style\'');
+    // Dynamic (identifier reference) → runtime-evaluated object through the
+    // validated style sink.
+    expect(result.code).toContain('styleObjectToString({');
+    expect(result.code).toContain("safeSetAttribute(_el_0, 'style'");
     expect(result.css).toBeUndefined();
   });
 

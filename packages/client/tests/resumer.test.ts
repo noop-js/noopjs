@@ -69,6 +69,30 @@ describe('client resumer', () => {
     expect(textNode.nodeValue).toBe('hello');
   });
 
+  it('creates the anchor when an empty dynamic text node was dropped by the parser', () => {
+    document.body.innerHTML = `<p data-noop-node="n0">Name: <!--noop-t--></p>`;
+
+    initFromState({
+      signals: { 'c0.name': 'Ada' },
+      bindings: [
+        {
+          nodeId: 'n0-t1',
+          type: 'text',
+          signalRef: 'c0.name',
+          parentNodeId: 'n0',
+          childIndex: 1,
+        },
+      ],
+      handlers: {},
+      rootId: 'c0',
+    });
+
+    const p = document.querySelector('p')!;
+    expect(p.textContent).toBe('Name: Ada');
+    expect(p.childNodes[1].nodeType).toBe(Node.COMMENT_NODE);
+    expect(p.childNodes[2].nodeType).toBe(Node.TEXT_NODE);
+  });
+
   it('handles empty state gracefully', () => {
     expect(() => {
       initFromState({

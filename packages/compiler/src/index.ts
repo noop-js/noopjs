@@ -3,6 +3,7 @@ import traverse from '@babel/traverse';
 import generate from '@babel/generator';
 import * as t from '@babel/types';
 import { SourceMapGenerator } from 'source-map-js';
+import { URL_ATTRIBUTES, isSafeAttributeName, isSafeURL } from '@noopjs/runtime/security';
 
 export interface CompileOptions {
   filename?: string;
@@ -11,6 +12,12 @@ export interface CompileOptions {
   sourceMaps?: boolean;
   /** Token resolvers that map CSS property+value pairs to class names */
   tokenResolvers?: TokenResolver[];
+  /**
+   * Allow `dangerouslySetInnerHTML`. Off by default: raw HTML is the only way
+   * a string of data can become executable markup, so opting in is explicit
+   * and visible in the build configuration.
+   */
+  allowUnsafeHTML?: boolean;
 }
 
 export interface TokenResolver {
@@ -50,6 +57,7 @@ export interface BindingDescriptor {
 let compId = 0;
 let varId = 0;
 let handlerId = 0;
+let handlerPrefix = '';
 let bindings: BindingDescriptor[] = [];
 let handlers: HandlerDescriptor[] = [];
 let importedRuntimeFns: Set<string>;
@@ -67,11 +75,14 @@ let sourceMapFileName = '';
 let outputLineCount = 0;
 let collectedCSS: Map<string, string>;
 let tokenResolvers: TokenResolver[];
+let allowUnsafeHTML = false;
+let currentFilename = '';
 
 function reset(): void {
   compId = 0;
   varId = 0;
   handlerId = 0;
+  handlerPrefix = '';
   bindings = [];
   handlers = [];
   importedRuntimeFns = new Set();
@@ -89,6 +100,8 @@ function reset(): void {
   outputLineCount = 0;
   collectedCSS = new Map();
   tokenResolvers = [];
+  allowUnsafeHTML = false;
+  currentFilename = '';
 }
 
 function v(prefix: string): string {
@@ -99,6 +112,10 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   reset();
   if (options.extractHandlers) extractHandlersMode = true;
   if (options.tokenResolvers) tokenResolvers = options.tokenResolvers;
+  allowUnsafeHTML = options.allowUnsafeHTML === true;
+  currentFilename = options.filename || '';
+  handlerPrefix = shortHash(currentFilename || 'noop');
+  allowUnsafeHTML = options.allowUnsafeHTML === true;
 
   const sourceMaps = options.sourceMaps ?? false;
   if (sourceMaps) {
@@ -572,6 +589,11 @@ function genDomElement(el: t.JSXElement, tagName: string, depth: number): GenRes
     if (t.isJSXAttribute(attr)) {
       const attrName = t.isJSXIdentifier(attr.name) ? attr.name.name : '';
       if (attrName === 'key') continue;
+      if (attrName === 'data-n' || attrName.startsWith('data-noop-')) {
+        throw new Error(
+          `[Noop] "${attrName}" is reserved for the framework's provenance/handler protocol.`,
+        );
+      }
       if (attrName === 'class' || attrName === 'className') {
         if (!attr.value) {
           // noop
@@ -584,10 +606,28 @@ function genDomElement(el: t.JSXElement, tagName: string, depth: number): GenRes
         const eventType = attrName[2].toLowerCase() + attrName.slice(3);
         if (attr.value && t.isJSXExpressionContainer(attr.value)) {
           genEventHandler(ev, eventType, attr.value.expression as t.Expression, depth, lines);
+        } else if (attr.value && t.isStringLiteral(attr.value)) {
+          throw new Error(
+            `[Noop] Inline event-handler strings are not allowed: ${attrName}="${attr.value.value}"\n` +
+            `  Use ${attrName}={function(e) { ... }} — NoopJS compiles handlers to delegated listeners.`,
+          );
+        } else if (!attr.value) {
+          throw new Error(`[Noop] ${attrName} requires a function value.`);
         }
       } else if (attrName === 'dangerouslySetInnerHTML' && attr.value && t.isJSXExpressionContainer(attr.value)) {
-        // dangerouslySetInnerHTML={{ __html: '<b>raw</b>' }}
-        // We generate: el.innerHTML = <expr>.__html
+        // Raw HTML is the only string-to-markup sink in the framework, so it is
+        // a build-time opt-in. A default NoopJS build cannot produce it.
+        if (!allowUnsafeHTML) {
+          throw new Error(
+            `[Noop] dangerouslySetInnerHTML is disabled by default.\n` +
+            `  File: ${currentFilename || 'unknown'}\n` +
+            `  Raw HTML bypasses NoopJS's escaping guarantees. If this content is truly trusted, ` +
+            `enable allowUnsafeHTML: true in the compiler/Vite options and keep the value server-authored.`,
+          );
+        }
+        // Mark the subtree as an explicitly trusted raw region. Navigation
+        // keeps it intact; everything outside it still has to prove provenance.
+        lines.push(`${indent(depth)}${ev}.setAttribute('data-noop-raw', '');`);
         lines.push(`${indent(depth)}${ev}.innerHTML = ${generate(attr.value.expression).code}.__html;`);
       } else if (attrName === 'style' && attr.value && t.isJSXExpressionContainer(attr.value)) {
         if (t.isObjectExpression(attr.value.expression) && isFullyStaticObject(attr.value.expression)) {
@@ -614,9 +654,12 @@ function genDomElement(el: t.JSXElement, tagName: string, depth: number): GenRes
             lines.push(`${indent(depth)}${ev}.className = ${ev}.className ? ${ev}.className + ' ${classStr}' : '${classStr}';`);
           }
         } else if (t.isObjectExpression(attr.value.expression)) {
-          // Dynamic style object with expressions → inline setAttribute
-          const css = genStyleObject(attr.value.expression);
-          lines.push(`${indent(depth)}${ev}.setAttribute('style', '${css}');`);
+          // Dynamic style object with expressions → evaluate the object at
+          // runtime and serialize it through the validated sink.
+          importedRuntimeFns.add('safeSetAttribute');
+          importedRuntimeFns.add('styleObjectToString');
+          const objCode = generate(attr.value.expression).code;
+          lines.push(`${indent(depth)}safeSetAttribute(${ev}, 'style', styleObjectToString(${objCode}));`);
         } else {
           // Signal-driven or dynamic style expression
           importedRuntimeFns.add('bindStyle');
@@ -639,6 +682,15 @@ function genDomElement(el: t.JSXElement, tagName: string, depth: number): GenRes
             lines.push(`${indent(depth)}${ev}.setAttribute('${attrName}', '');`);
           }
         } else if (t.isStringLiteral(attr.value)) {
+          if (!isSafeAttributeName(attrName)) {
+            throw new Error(`[Noop] Unsafe attribute name "${attrName}" in ${currentFilename || 'component'}`);
+          }
+          if (URL_ATTRIBUTES.has(attrName.toLowerCase()) && !isSafeURL(attr.value.value, { attribute: attrName })) {
+            throw new Error(
+              `[Noop] Unsafe ${attrName} value "${attr.value.value}" in ${currentFilename || 'component'}. ` +
+              `Allowed schemes: http, https, mailto, tel, sms (and relative URLs).`,
+            );
+          }
           if (isBooleanAttr(attrName)) {
             lines.push(`${indent(depth)}${ev}.${attrName} = ${JSON.stringify(attr.value.value)};`);
           } else if (attrName === 'value') {
@@ -657,11 +709,8 @@ function genDomElement(el: t.JSXElement, tagName: string, depth: number): GenRes
   const spreadAttrs = el.openingElement.attributes.filter(a => t.isJSXSpreadAttribute(a));
   for (const spread of spreadAttrs) {
     const objCode = generate((spread as t.JSXSpreadAttribute).argument).code;
-    lines.push(`${indent(depth)}for (const _k in ${objCode}) {`);
-    lines.push(`${indent(depth + 1)}if (_k === 'className' || _k === 'class') ${ev}.className = ${objCode}[_k];`);
-    lines.push(`${indent(depth + 1)}else if (_k === 'value') ${ev}.value = ${objCode}[_k];`);
-    lines.push(`${indent(depth + 1)}else ${ev}.setAttribute(_k, ${objCode}[_k]);`);
-    lines.push(`${indent(depth)}}`);
+    importedRuntimeFns.add('applyProps');
+    lines.push(`${indent(depth)}applyProps(${ev}, ${objCode});`);
   }
 
   // Children
@@ -779,8 +828,9 @@ function genComponent(el: t.JSXElement, tagName: string, depth: number): GenResu
   }
 
   if (hasSpread) {
+    importedRuntimeFns.add('mergeProps');
     const explicitObj = `{ ${explicitProps.join(', ')} }`;
-    const merged = `Object.assign(${explicitObj}, ${spreadArgs.join(', ')})`;
+    const merged = `mergeProps(${explicitObj}, ${spreadArgs.join(', ')})`;
     lines.push(`${indent(depth)}const ${cv} = ${tagName}(${merged});`);
   } else {
     lines.push(`${indent(depth)}const ${cv} = ${tagName}({ ${explicitProps.join(', ')} });`);
@@ -885,7 +935,10 @@ function genDynamicAttr(
       } else if (attrName === 'value') {
         lines.push(`${indent(depth)}${ev}.value = ${code};`);
       } else {
-        lines.push(`${indent(depth)}${ev}.setAttribute('${attrName}', ${code});`);
+        // Any dynamic, non-signal value still goes through the validated sink.
+        // This closes the client-render path for `href={fn(userInput)}` etc.
+        importedRuntimeFns.add('safeSetAttribute');
+        lines.push(`${indent(depth)}safeSetAttribute(${ev}, '${attrName}', ${code});`);
       }
     }
   }
@@ -1325,7 +1378,7 @@ function stripTypeAnnotations(code: string): string {
 function genEventHandler(
   ev: string, eventType: string, expr: t.Expression, depth: number, lines: string[],
 ): void {
-  const hid = '__h_' + handlerId++;
+  const hid = '__h_' + handlerPrefix + '_' + handlerId++;
   const handlerCode = generate(expr).code;
   importedRuntimeFns.add('bindEvent');
 
@@ -1383,6 +1436,15 @@ const BOOLEAN_ATTRS = new Set([
   'multiple', 'hidden', 'open', 'autofocus', 'formnovalidate',
   'ismap', 'itemscope', 'loop', 'muted', 'novalidate',
 ]);
+
+function shortHash(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 
 function isBooleanAttr(name: string): boolean {
   return BOOLEAN_ATTRS.has(name);

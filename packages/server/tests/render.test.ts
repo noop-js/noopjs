@@ -53,6 +53,24 @@ describe('renderToString', () => {
     expect(result.html).toContain('>Click</button>');
   });
 
+  it('renders boolean properties as attributes (SSR)', async () => {
+    function MyComponent(_props: any, _id: string) {
+      const button = document.createElement('button');
+      (button as any).disabled = true;
+      const input = document.createElement('input');
+      (input as any).checked = false;
+      const div = document.createElement('div');
+      div.append(button, input);
+      return div;
+    }
+    const result = await renderToString(MyComponent);
+    expect(result.html).toContain('<button');
+    expect(result.html).toContain('disabled=""');
+    expect(result.html).not.toContain('checked=""');
+    const entries = Object.values(result.state.nodeManifest || {});
+    expect(entries.find(e => e.tag === 'button')!.attrs).toContain('disabled');
+  });
+
   it('passes props to the component', async () => {
     function Greeting(props: any, _id: string) {
       const div = document.createElement('div');

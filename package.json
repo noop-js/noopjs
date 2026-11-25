@@ -1,13 +1,15 @@
 {
   "name": "noopjs-monorepo",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --reporter=list",
     "release": "pnpm exec changeset publish",
-    "version": "pnpm exec changeset version"
+    "version": "pnpm exec changeset version",
+    "bench": "node benchmarks/run.mjs",
+    "audit": "node packages/cli/bin/noopjs.mjs audit"
   },
   "keywords": [],
   "author": "Mohammed Boukaba",

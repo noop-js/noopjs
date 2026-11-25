@@ -1,0 +1,68 @@
+{
+  "generatedAt": "2026-11-25T19:56:08.136Z",
+  "node": "v22.20.0",
+  "sizes": {
+    "signals (runtime)": {
+      "raw": 5663,
+      "gzip": 1302
+    },
+    "runtime (DOM bindings)": {
+      "raw": 22220,
+      "gzip": 5065
+    },
+    "security kernel": {
+      "raw": 15895,
+      "gzip": 5080
+    },
+    "client router": {
+      "raw": 19956,
+      "gzip": 5594
+    },
+    "client entry": {
+      "raw": 1530,
+      "gzip": 680
+    },
+    "compiler (build-time only)": {
+      "raw": 63979,
+      "gzip": 12222
+    },
+    "client bundle (SPA)": {
+      "raw": 15252,
+      "gzip": 5717
+    }
+  },
+  "ssr": {
+    "rows": 100,
+    "iterations": 200,
+    "msPerRender": 0.429,
+    "rendersPerSecond": 2329.3
+  },
+  "compile": {
+    "iterations": 200,
+    "msPerCompile": 0.383,
+    "compilesPerSecond": 2612.1
+  },
+  "payloads": {
+    "none": {
+      "htmlBytes": 224,
+      "pageGzipBytes": 511,
+      "pageRawBytes": 985,
+      "bootstrapGzipBytes": 20,
+      "stateGzipBytes": 250
+    },
+    "resume": {
+      "htmlBytes": 224,
+      "pageGzipBytes": 1268,
+      "pageRawBytes": 2458,
+      "bootstrapGzipBytes": 826,
+      "stateGzipBytes": 248
+    },
+    "spa": {
+      "htmlBytes": 224,
+      "pageGzipBytes": 1276,
+      "pageRawBytes": 2478,
+      "bootstrapGzipBytes": 836,
+      "stateGzipBytes": 248
+    }
+  }
+}

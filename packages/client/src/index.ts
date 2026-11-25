@@ -1,5 +1,5 @@
 import { signal, computed, effect, batch, untrack, readonly } from '@noopjs/signals';
-import { startRouter, navigate, initFromState } from './router';
+import { startRouter, navigate, initFromState, verifyAndClean, ProvenanceError } from './router';
 import type { SerializedState } from './state';
 
 // Set up global primitives for inline page scripts to use.
@@ -30,7 +30,10 @@ noop._disposeEffects = () => {
 noop._pageInitRan = false;
 
 // Re-export for module usage
-export { signal, computed, effect, batch, untrack, readonly, startRouter, navigate, initFromState };
+export {
+  signal, computed, effect, batch, untrack, readonly,
+  startRouter, navigate, initFromState, verifyAndClean, ProvenanceError,
+};
 export type { ClientLevel, SerializedState, NodeManifestEntry, BindingDescriptor, HandlerMeta } from './state';
 
 // After module loads: if inline page script already ran and this is SPA/full, start router

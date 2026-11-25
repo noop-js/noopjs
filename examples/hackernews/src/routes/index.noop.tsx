@@ -18,7 +18,16 @@ function StoryList(props: { stories: any[] }) {
     el.appendChild(titleDiv);
     var meta = document.createElement('div');
     meta.className = 'story-meta';
-    meta.innerHTML = String(s.points) + ' points by <a href="/user/' + s.author + '">' + s.author + '</a> | <a href="/item/' + s.objectID + '">' + (s.num_comments > 0 ? String(s.num_comments) + ' comments' : 'discuss') + '</a>';
+    meta.appendChild(document.createTextNode(String(s.points) + ' points by '));
+    var authorLink = document.createElement('a');
+    authorLink.setAttribute('href', '/user/' + encodeURIComponent(String(s.author)));
+    authorLink.textContent = String(s.author);
+    meta.appendChild(authorLink);
+    meta.appendChild(document.createTextNode(' | '));
+    var commentsLink = document.createElement('a');
+    commentsLink.setAttribute('href', '/item/' + encodeURIComponent(String(s.objectID)));
+    commentsLink.textContent = s.num_comments > 0 ? String(s.num_comments) + ' comments' : 'discuss';
+    meta.appendChild(commentsLink);
     el.appendChild(meta);
     frag.appendChild(el);
   }

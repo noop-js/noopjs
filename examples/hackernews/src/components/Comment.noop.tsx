@@ -1,3 +1,16 @@
+/**
+ * HN comment bodies are HTML written by third parties. The framework cannot
+ * make raw HTML safe, so this demo opts for text-only rendering. (Use a
+ * dedicated sanitizer if you need links/formatting.)
+ */
+function commentText(html: string): string {
+  try {
+    return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+  } catch {
+    return '';
+  }
+}
+
 function renderChildren(children: any[] | undefined) {
   if (!children || children.length === 0) return null;
   var frag = document.createDocumentFragment();
@@ -6,7 +19,10 @@ function renderChildren(children: any[] | undefined) {
     var el = document.createElement('div');
     if (child.deleted || child.dead) {
       el.className = 'comment';
-      el.innerHTML = '<div class="comment-header">[deleted]</div>';
+      const deleted = document.createElement('div');
+      deleted.className = 'comment-header';
+      deleted.textContent = '[deleted]';
+      el.appendChild(deleted);
       frag.appendChild(el);
     } else {
       el.className = 'comment';
@@ -21,7 +37,7 @@ function renderChildren(children: any[] | undefined) {
       if (child.text) {
         var body = document.createElement('div');
         body.className = 'comment-body';
-        body.innerHTML = child.text;
+        body.textContent = commentText(child.text);
         el.appendChild(body);
       }
       if (child.children && child.children.length > 0) {

@@ -1,7 +1,7 @@
-import { renderToString, generatePageBootstrap, prefetchLinkTags } from '@noopjs/server';
+import { renderToString, generatePageBootstrap, prefetchLinkTags, buildCsp, createNonce, securityHeaders } from '@noopjs/server';
 import type { ClientLevel } from '@noopjs/server';
 import { readFileSync, existsSync, statSync } from 'fs';
-import { resolve, dirname, extname } from 'path';
+import { resolve, dirname, extname, sep } from 'path';
 import { fileURLToPath } from 'url';
 import http from 'http';
 
@@ -38,7 +38,7 @@ const MIME_TYPES: Record<string, string> = {
 function serveStatic(req: http.IncomingMessage, res: http.ServerResponse): boolean {
   const url = new URL(req.url || '/', `http://${req.headers.host}`);
   const filePath = resolve(distDir, url.pathname.replace(/^\//, ''));
-  if (!existsSync(filePath)) return false;
+  if (!filePath.startsWith(distDir + sep) || !existsSync(filePath)) return false;
   const stat = statSync(filePath);
   if (!stat.isFile()) return false;
   const ext = extname(filePath);
@@ -72,24 +72,23 @@ async function start() {
       const entry = await entryServer.render(matched.routeName, matched.params);
       const clientLevel: ClientLevel = entry.clientLevel;
 
-      const result = await renderToString(entry.component, entry.props, { clientLevel });
+      const result = await renderToString(entry.component, entry.props, { clientLevel, allowUnsafeHTML: true });
+      const nonce = createNonce();
 
-      const bootstrap = generatePageBootstrap(result.state, clientLevel);
+      const bootstrap = generatePageBootstrap(result.state, clientLevel, { nonce });
       const prefetchLinks = prefetchLinkTags(result.html);
       const clientScript = (clientLevel === 'spa' || clientLevel === 'full')
-        ? '<script type="module" src="/assets/main.js"></script>' : '';
+        ? `<script type="module" nonce="${nonce}" src="/assets/main.js"></script>` : '';
 
       const stateJson = JSON.stringify(result.state)
         .replace(/</g, '\\u003C').replace(/>/g, '\\u003E').replace(/-->/g, '--\\>');
       const stateScript = clientLevel !== 'none'
-        ? `<script id="__NOOP_STATE__" type="application/json">${stateJson}</script>`
+        ? `<script id="__NOOP_STATE__" type="application/json" nonce="${nonce}">${stateJson}</script>`
         : '';
 
       const desc = entry.pageDescription ? escapeHtml(entry.pageDescription) : '';
 
-      let html = template
-        .replace('<!--ssr-content-->', result.html)
-        .replace('<!--client-script-->', clientScript);
+      let html = template.replace('<!--ssr-content-->', result.html);
 
       const styleLink = existsSync(resolve(distDir, 'assets/main.css'))
         ? '<link rel="stylesheet" href="/assets/main.css" />\n' : '';
@@ -99,20 +98,25 @@ async function start() {
         (desc ? `<meta name="description" content="${desc}" />\n` : '');
       html = html.replace('</head>', headInsert + '</head>');
 
-      const bodyInsert = (stateScript ? stateScript + '\n' : '') +
-        (bootstrap ? bootstrap + '\n' : '');
-      html = html.replace('</body>', bodyInsert + '</body>');
+      html = html.replace(
+        '<!--client-script-->',
+        stateScript + '\n' + bootstrap + '\n' + clientScript,
+      );
 
       if (entry.pageTitle) {
         html = html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(entry.pageTitle)}</title>`);
       }
 
-      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.writeHead(200, securityHeaders({
+        csp: true,
+        nonce,
+        cspPolicy: buildCsp(nonce) + "; connect-src 'self'; img-src 'self' data: https:",
+      }));
       res.end(html);
     } catch (err) {
       console.error(err);
-      res.writeHead(500, { 'Content-Type': 'text/html' });
-      res.end(String(err));
+      res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('<!DOCTYPE html><html><body><h1>Internal Server Error</h1></body></html>');
     }
   });
 

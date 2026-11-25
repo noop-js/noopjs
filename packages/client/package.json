@@ -1,6 +1,6 @@
 {
   "name": "@noopjs/client",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "license": "ISC",
   "type": "module",
   "main": "./dist/index.js",
@@ -34,7 +34,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@noopjs/signals": "workspace:*"
+    "@noopjs/signals": "workspace:*",
+    "@noopjs/runtime": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.0",

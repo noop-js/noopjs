@@ -3,6 +3,10 @@ export type ClientLevel = 'none' | 'resume' | 'spa' | 'full';
 export interface NodeManifestEntry {
   tag: string;
   attrs: string[];
+  /** Exact server-emitted values for security-sensitive attributes. */
+  vals?: Record<string, string>;
+  /** Content digest for raw-text elements (style, script, textarea, …). */
+  text?: string;
 }
 
 export interface BindingDescriptor {
@@ -29,8 +33,15 @@ export interface SerializedState {
   signals: Record<string, any>;
   bindings: BindingDescriptor[];
   handlers: Record<string, HandlerMeta>;
+  handlerSources?: Record<string, string>;
   rootId: string;
   contextValues?: Record<string, any>;
-  nodeManifest?: Record<number, NodeManifestEntry>;
+  nodeManifest?: Record<string, NodeManifestEntry>;
+  /** True when the page contains an opted-in raw HTML region. */
+  hasRawHtml?: boolean;
+  /** Per-render, unguessable provenance namespace. */
+  renderId?: string;
+  /** Manifest contract version. Absent/1 is refused. */
+  manifestVersion?: number;
   clientLevel?: ClientLevel;
 }
