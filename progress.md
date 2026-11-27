@@ -36,10 +36,10 @@
 - [X] Measured: ~2,000 SSR renders/s (100 rows), ~2,600 compiles/s, 5.7 KB gzip SPA runtime
 - [X] Measured page payloads: 0 KB static JS, ~1.3 KB gzip resume page
 - [X] README + SECURITY.md + `docs/security.html` rewritten around the contract
-- [X] Version 3.0.0 release; 3.0.1 patch for per-render SSR isolation and framework-attribute centralization
+- [X] Version 3.0.0 release; 3.0.2 patch for per-render SSR isolation and framework-attribute centralization
 
 ### Verification
-- [X] Unit suite: 272 tests passing (20 files)
+- [X] Unit suite: 275 tests passing (20 files)
 - [X] E2E suite: 24 tests passing with strict nonce CSP
 - [X] `noopjs audit` clean on all examples
 

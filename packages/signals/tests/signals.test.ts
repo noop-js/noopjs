@@ -103,6 +103,34 @@ describe('effect', () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it('does not re-queue a throwing effect synchronously', () => {
+    const s = signal(0);
+    let runs = 0;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    effect(() => {
+      runs++;
+      if (s.get() > 0) throw new Error('boom');
+    });
+
+    s.set(1);
+    flushPending();
+
+    // One retry at the scheduled flush, then stop. The old implementation
+    // re-queued from the catch path and spun here forever.
+    expect(runs).toBe(2);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(s.get()).toBe(1);
+
+    // A later dependency change is a legitimate retry.
+    s.set(2);
+    flushPending();
+    expect(runs).toBe(3);
+    expect(errors).toHaveBeenCalledTimes(2);
+
+    errors.mockRestore();
+  });
+
   it('disposer stops effect from re-running', () => {
     const s = signal(0);
     const fn = vi.fn(() => { s.get(); });

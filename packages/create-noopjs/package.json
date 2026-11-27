@@ -1,6 +1,6 @@
 {
   "name": "create-noopjs",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "license": "ISC",
   "type": "module",
   "main": "./dist/index.js",

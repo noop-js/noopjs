@@ -7,7 +7,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // Keep in sync with the published @noopjs/* package line. create-noopjs can
 // have its own patch version (3.0.1) while the framework packages stay 3.0.0.
-const NOOP_VERSION = process.env.NOOP_VERSION || '3.0.0';
+const NOOP_VERSION = process.env.NOOP_VERSION || '3.0.2';
 const templatesDir = existsSync(resolve(__dirname, '..', 'src', 'templates'))
   ? resolve(__dirname, '..', 'src', 'templates')
   : resolve(__dirname, 'templates');

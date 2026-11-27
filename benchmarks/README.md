@@ -22,6 +22,11 @@ Outputs a table and writes [`results.json`](results.json).
 
 ## Environment
 
+Throughput is hardware-sensitive. An independent Linux/Node 24 review measured
+about **1,500 SSR renders/s** and **1,300 compiles/s** on the same harness while
+reproducing the payload sizes exactly. Treat the render/compile numbers as
+relative; trust the gzip sizes and the payloads.
+
 The checked-in `results.json` was produced on:
 
 - Node.js 22.20.0
@@ -35,10 +40,10 @@ to track regressions in CI and honest enough to compare releases.
 
 | Metric | Result |
 |---|---|
-| SSR, 100 rows | ~0.33 ms/render · ~3,000 renders/s |
-| Compiler | ~0.32 ms/compile · ~3,200 compiles/s |
+| SSR, 100 rows | ~0.32 ms/render · ~3,100 renders/s |
+| Compiler | ~0.31 ms/compile · ~3,200 compiles/s |
 | Static page | 0 KB JS |
-| Resume page | 1,256 B gzip total · 826 B bootstrap |
+| Resume page | 1,258 B gzip total · 826 B bootstrap |
 | SPA page | 1,265 B gzip total · 5,726 B shared runtime |
 | Signals | 1,302 B gzip |
 | Security kernel | ~5,277 B gzip |

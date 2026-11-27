@@ -1,6 +1,6 @@
 # NoopJS Security Model
 
-**Status:** NoopJS 3.0.1 · Last reviewed: 2026-11-25
+**Status:** NoopJS 3.0.2 · Last reviewed: 2026-11-25
 
 ## Known affected versions
 
@@ -211,7 +211,7 @@ before disclosure.
 ## Verifying the claims
 
 ```bash
-npm test                 # 272 unit tests, including the payload corpus
+npm test                 # 275 unit tests, including the payload corpus
 npm run test:e2e         # 24 browser tests
 npm run bench            # reproducible payload/throughput numbers
 node packages/cli/bin/noopjs.mjs audit   # scan your app for unsafe sinks

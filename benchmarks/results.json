@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-11-27T15:27:30.437Z",
+  "generatedAt": "2026-11-27T16:21:17.227Z",
   "node": "v22.20.0",
   "sizes": {
     "signals (runtime)": {
-      "raw": 5663,
-      "gzip": 1302
+      "raw": 5863,
+      "gzip": 1406
     },
     "runtime (DOM bindings)": {
       "raw": 22846,
@@ -27,42 +27,42 @@
       "gzip": 12225
     },
     "client bundle (SPA)": {
-      "raw": 15211,
-      "gzip": 5726
+      "raw": 15199,
+      "gzip": 5724
     }
   },
   "ssr": {
     "rows": 100,
     "iterations": 200,
-    "msPerRender": 0.329,
-    "rendersPerSecond": 3037.6
+    "msPerRender": 0.323,
+    "rendersPerSecond": 3097.8
   },
   "compile": {
     "iterations": 200,
-    "msPerCompile": 0.316,
-    "compilesPerSecond": 3166.5
+    "msPerCompile": 0.309,
+    "compilesPerSecond": 3232.5
   },
   "payloads": {
     "none": {
       "htmlBytes": 203,
-      "pageGzipBytes": 498,
+      "pageGzipBytes": 497,
       "pageRawBytes": 950,
       "bootstrapGzipBytes": 20,
-      "stateGzipBytes": 244
+      "stateGzipBytes": 243
     },
     "resume": {
       "htmlBytes": 203,
-      "pageGzipBytes": 1256,
+      "pageGzipBytes": 1258,
       "pageRawBytes": 2423,
       "bootstrapGzipBytes": 826,
-      "stateGzipBytes": 244
+      "stateGzipBytes": 246
     },
     "spa": {
       "htmlBytes": 203,
       "pageGzipBytes": 1265,
       "pageRawBytes": 2443,
       "bootstrapGzipBytes": 836,
-      "stateGzipBytes": 243
+      "stateGzipBytes": 244
     }
   }
 }

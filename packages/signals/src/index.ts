@@ -198,13 +198,15 @@ class EffectImpl implements ReactiveNode {
       }
       this.dirty = false;
     } catch (e) {
-      // Restore old deps so we stay subscribed and retry on next change
+      // Restore old deps so we stay subscribed. Do NOT re-queue here: the
+      // effect will retry when one of its dependencies changes next. Re-queuing
+      // from the catch path creates a synchronous infinite loop in flushEffects
+      // for any effect that throws deterministically.
       this.deps = oldDeps;
       for (const dep of oldDeps) {
         dep.subscribers.add(this);
       }
-      this.dirty = true;
-      pendingEffects.add(this);
+      this.dirty = false;
       throw e;
     } finally {
       currentTracker = prevTracker;
