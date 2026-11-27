@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { renderToString, ServerElement } from '../src/index';
+import { renderToString, renderToStream, ServerElement } from '../src/index';
 import { buildPage, buildCsp, createPage } from '../src/index';
 import { hashString } from '@noopjs/runtime/security';
 import { __noopCreateSignal, bindText } from '@noopjs/runtime';
@@ -17,6 +17,23 @@ describe('SSR security invariants', () => {
     const result = await renderToString(Page);
     expect(result.html).not.toContain('onclick');
     expect(result.html).not.toContain('onmouseover');
+  });
+
+  it('keeps framework attributes internal to the renderer', async () => {
+    function Page(_props: any, id: string) {
+      const button = document.createElement('button');
+      // Application data must not be able to create a handler/provenance marker.
+      button.setAttribute('data-noop-ev', 'attacker');
+      button.setAttribute('data-n', 'attacker');
+      const text = document.createTextNode('');
+      button.appendChild(text);
+      bindText(text, () => 'ok', 'c0.x');
+      return button;
+    }
+    const result = await renderToString(Page);
+    expect(result.html).not.toContain('data-noop-ev="attacker"');
+    expect(result.html).not.toContain('data-n="attacker"');
+    expect(result.html).toContain('data-noop-node=');
   });
 
   it('ignores app-supplied provenance attributes', async () => {
@@ -238,5 +255,61 @@ describe('SSR concurrency isolation', () => {
     expect(a.state.renderId).not.toBe(b.state.renderId);
     expect(a.state.renderId).toMatch(/^[a-f0-9]{16}$/);
     expect(b.state.renderId).toMatch(/^[a-f0-9]{16}$/);
+  });
+
+  it('isolates many overlapping renders and concurrent streams', async () => {
+    const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+    function make(label: string, wait: number) {
+      return function Page(_props: any, id: string) {
+        return (async () => {
+          await delay(wait);
+          __noopCreateSignal(label, 'value', id);
+          const div = document.createElement('div');
+          const p = document.createElement('p');
+          p.textContent = label;
+          div.appendChild(p);
+          return div;
+        })();
+      };
+    }
+
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => renderToString(make('REQ_' + i + '_DONE', (i * 7) % 30))),
+    );
+
+    for (let i = 0; i < results.length; i++) {
+      const own = 'REQ_' + i + '_DONE';
+      expect(results[i].state.signals['c0.value']).toBe(own);
+      expect(results[i].html).toContain(own);
+      for (let j = 0; j < results.length; j++) {
+        if (i !== j) expect(results[i].html).not.toContain('REQ_' + j + '_DONE');
+      }
+    }
+
+    async function collect(stream: ReadableStream<Uint8Array>): Promise<string> {
+      const reader = stream.getReader();
+      const decoder = new TextDecoder();
+      let out = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return out;
+        out += decoder.decode(value, { stream: true });
+      }
+    }
+
+    const left = renderToStream(make('STREAM_LEFT', 25));
+    const right = renderToStream(make('STREAM_RIGHT', 5));
+    const [leftHtml, leftState, rightHtml, rightState] = await Promise.all([
+      collect(left.stream), left.state, collect(right.stream), right.state,
+    ]);
+
+    expect(leftHtml).toContain('STREAM_LEFT');
+    expect(leftHtml).not.toContain('STREAM_RIGHT');
+    expect(rightHtml).toContain('STREAM_RIGHT');
+    expect(rightHtml).not.toContain('STREAM_LEFT');
+    expect(leftState.signals['c0.value']).toBe('STREAM_LEFT');
+    expect(rightState.signals['c0.value']).toBe('STREAM_RIGHT');
+    expect(leftState.renderId).not.toBe(rightState.renderId);
   });
 });

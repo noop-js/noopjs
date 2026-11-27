@@ -107,6 +107,7 @@ const BOOLEAN_PROPERTY_NAMES: Record<string, string> = {
 };
 
 const ATTRIBUTE_NAME = /^[a-zA-Z_:][a-zA-Z0-9_:.-]*$/;
+const FRAMEWORK_PREFIX = 'data-noop-';
 const EVENT_ATTRIBUTE = /^on/i;
 const SCHEME = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i;
@@ -133,12 +134,30 @@ export function securityWarn(message: string, ...args: unknown[]): void {
   }
 }
 
-/** Is this a legal, non-executable attribute name? */
-export function isSafeAttributeName(name: unknown): name is string {
+/**
+ * The framework owns these names. Only compiler/runtime internals may emit
+ * them; application data must never be able to create a provenance token,
+ * handler marker or binding marker.
+ */
+export function isFrameworkAttributeName(name: string): boolean {
+  return name === 'data-n' || name.startsWith(FRAMEWORK_PREFIX);
+}
+
+/**
+ * Is this a legal, non-executable attribute name?
+ * `framework: true` is reserved for the compiled/runtime internals.
+ */
+export function isSafeAttributeName(
+  name: unknown,
+  options: { framework?: boolean } = {},
+): name is string {
   if (typeof name !== 'string' || name.length === 0 || name.length > 128) return false;
   if (!ATTRIBUTE_NAME.test(name)) return false;
   if (EVENT_ATTRIBUTE.test(name)) return false;
-  return !FORBIDDEN_ATTRIBUTES.has(name.toLowerCase());
+  if (FORBIDDEN_ATTRIBUTES.has(name.toLowerCase())) return false;
+  if (name === 'data-n') return false;
+  if (!options.framework && name.startsWith(FRAMEWORK_PREFIX)) return false;
+  return true;
 }
 
 /**
@@ -167,6 +186,8 @@ export function isSafeURL(value: unknown, options: URLCheckOptions = {}): boolea
   if (trimmed === '') return true;
 
   // Fragment, query, relative paths and protocol-relative URLs are fine.
+  // `//host` carries no scheme and cannot execute script; the client router
+  // enforces same-origin before using a URL for navigation.
   if (trimmed.startsWith('#') || trimmed.startsWith('/') || trimmed.startsWith('?') || trimmed.startsWith('.')) {
     return true;
   }
@@ -210,7 +231,6 @@ export function isSafeSrcset(value: unknown): boolean {
 /** True when a value may be written to `name` on `tag`. */
 export function isSafeAttributeValue(tag: string, name: string, value: unknown): boolean {
   const lower = name.toLowerCase();
-  if (!isSafeAttributeName(lower)) return false;
   if (URL_ATTRIBUTES.has(lower)) return isSafeURL(value, { attribute: lower });
   if (SRCSET_ATTRIBUTES.has(lower)) return isSafeSrcset(value);
   if (lower === 'style') {
@@ -256,10 +276,6 @@ export function isValueSensitive(tag: string, name: string): boolean {
  * Returns true when the write happened.
  */
 export function safeSetAttribute(el: Element | any, name: string, value: unknown): boolean {
-  if (name === 'data-n' || name.startsWith('data-noop-')) {
-    securityWarn(`Refusing reserved framework attribute "${name}"`);
-    return false;
-  }
   if (!isSafeAttributeName(name)) {
     securityWarn(`Blocked unsafe attribute name "${String(name)}"`);
     return false;

@@ -627,7 +627,7 @@ function genDomElement(el: t.JSXElement, tagName: string, depth: number): GenRes
         }
         // Mark the subtree as an explicitly trusted raw region. Navigation
         // keeps it intact; everything outside it still has to prove provenance.
-        lines.push(`${indent(depth)}${ev}.setAttribute('data-noop-raw', '');`);
+        lines.push(`${indent(depth)}${ev}.setAttribute('data-noop-raw', '', true);`);
         lines.push(`${indent(depth)}${ev}.innerHTML = ${generate(attr.value.expression).code}.__html;`);
       } else if (attrName === 'style' && attr.value && t.isJSXExpressionContainer(attr.value)) {
         if (t.isObjectExpression(attr.value.expression) && isFullyStaticObject(attr.value.expression)) {

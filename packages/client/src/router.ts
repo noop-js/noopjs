@@ -354,7 +354,7 @@ export function verifyAndClean(root: ParentNode, manifest: Record<string, NodeMa
     for (const name of el.getAttributeNames()) {
       if (name === 'data-n') continue;
       const lower = name.toLowerCase();
-      if (!isSafeAttributeName(name) || !allowed.has(lower)) {
+      if (!isSafeAttributeName(name, { framework: true }) || !allowed.has(lower)) {
         el.removeAttribute(name);
         continue;
       }

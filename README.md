@@ -9,12 +9,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.0.0-blue" alt="Version 3.0.0" />
+  <img src="https://img.shields.io/badge/version-3.0.1-blue" alt="Version 3.0.1" />
   <img src="https://img.shields.io/badge/XSS--free-by_design-brightgreen" alt="XSS-free by design" />
   <img src="https://img.shields.io/badge/static_JS-0_KB-brightgreen" alt="0 KB static JS" />
   <img src="https://img.shields.io/badge/resume_page-1.3_KB_gz-brightgreen" alt="1.3 KB gzip resume page" />
   <img src="https://img.shields.io/badge/SPA_runtime-5.7_KB_gz-blue" alt="5.7 KB gzip SPA runtime" />
-  <img src="https://img.shields.io/badge/SSR-2%2C000%2B_renders%2Fs-blue" alt="2,000+ SSR renders/s" />
+  <img src="https://img.shields.io/badge/SSR-3%2C000%2B_renders%2Fs-blue" alt="3,000+ SSR renders/s" />
   <img src="https://img.shields.io/badge/tests-272_unit_%2B_24_e2e-brightgreen" alt="272 unit + 24 e2e tests" />
   <img src="https://img.shields.io/badge/license-ISC-blue" alt="ISC License" />
 </p>
@@ -126,7 +126,7 @@ npm install @noopjs/vite        # or scaffold: npm create noopjs
 | **Provenance-verified render tree** | Every element carries an unguessable per-render token. SPA navigation mounts only server-authored nodes, and fails closed otherwise. |
 | **Signals** | TC39-standard `signal`, `computed`, `effect`, `batch`. |
 | **Atomic CSS** | Style objects → hashed utility classes. Zero runtime CSS-in-JS. |
-| **SSR engine** | Render to HTML, serialize state, resume on client. True resumability. |
+| **SSR engine** | Render to HTML, serialize state, resume on client. True resumability, with per-render async isolation for concurrent renders. |
 | **Client runtime** | 0 KB static, ~1.3 KB gzip resume page, 5.7 KB gzip shared SPA runtime. Re-attaches signals without re-running components. |
 | **SPA router** | Intercepts `<a>` clicks. View Transitions API. Native `<link rel="prefetch">`. Provenance-checked page swaps. |
 | **CSP + Trusted Types** | Per-response nonce, `object-src 'none'`, `require-trusted-types-for 'script'`. The verifier is the only HTML policy. |
@@ -263,13 +263,13 @@ Measured on a 100-row SSR page with Node 22 (Apple Silicon), reproducible with
 
 | Metric | Result |
 |---|---|
-| SSR throughput (100 rows) | **~2,000 renders/s** · 0.43–0.60 ms/render |
-| Compiler throughput | **~2,600 compiles/s** · ~0.38 ms/compile |
+| SSR throughput (100 rows) | **~3,000 renders/s** · 0.33 ms/render |
+| Compiler throughput | **~3,200 compiles/s** · ~0.32 ms/compile |
 | Static page JS | **0 KB** |
 | Resumable counter page | **1.3 KB gzip** (826 B bootstrap) |
 | Shared SPA client runtime | **5.7 KB gzip** minified |
 | Signals | **1.3 KB gzip** |
-| Security kernel | **~5.1 KB gzip** (tree-shaken into the client subset) |
+| Security kernel | **~5.3 KB gzip** (tree-shaken into the client subset) |
 
 No synthetic comparisons are baked in. Run the harness in your own environment.
 
@@ -399,17 +399,17 @@ safe prop path.
 
 | Package | Version | Description |
 |---|---|---|
-| `@noopjs/signals` | 3.0.0 | TC39 Signals — `signal`, `computed`, `effect`, `batch`, `untrack`, `readonly` |
-| `@noopjs/runtime` | 3.0.0 | Browser runtime + security kernel (`@noopjs/runtime/security`) |
-| `@noopjs/compiler` | 3.0.0 | Compiles `.noop.tsx` to vanilla JS. Security checks built in. |
-| `@noopjs/server` | 3.0.0 | SSR engine, provenance-verified render tree, CSP helpers, adapters |
-| `@noopjs/client` | 3.0.0 | Resumer, SPA router, provenance verifier, Trusted Types integration |
-| `@noopjs/vite` | 3.0.0 | Vite plugin — compile, CSS extraction, HMR, handler splitting |
-| `@noopjs/css` | 3.0.0 | Atomic CSS extractor |
-| `@noopjs/forms` | 3.0.0 | Signal-backed form helpers |
-| `@noopjs/devtools` | 3.0.0 | Signal/effect instrumentation panel |
-| `@noopjs/eslint-plugin` | 3.0.0 | Rules for module-level signals, dynamic resume DOM, keys, raw HTML |
-| `@noopjs/cli` | 3.0.0 | `dev`, `build`, `generate`, `analyze`, `check`, `audit`, `init` |
+| `@noopjs/signals` | 3.0.1 | TC39 Signals — `signal`, `computed`, `effect`, `batch`, `untrack`, `readonly` |
+| `@noopjs/runtime` | 3.0.1 | Browser runtime + security kernel (`@noopjs/runtime/security`) |
+| `@noopjs/compiler` | 3.0.1 | Compiles `.noop.tsx` to vanilla JS. Security checks built in. |
+| `@noopjs/server` | 3.0.1 | SSR engine, provenance-verified render tree, CSP helpers, adapters |
+| `@noopjs/client` | 3.0.1 | Resumer, SPA router, provenance verifier, Trusted Types integration |
+| `@noopjs/vite` | 3.0.1 | Vite plugin — compile, CSS extraction, HMR, handler splitting |
+| `@noopjs/css` | 3.0.1 | Atomic CSS extractor |
+| `@noopjs/forms` | 3.0.1 | Signal-backed form helpers |
+| `@noopjs/devtools` | 3.0.1 | Signal/effect instrumentation panel |
+| `@noopjs/eslint-plugin` | 3.0.1 | Rules for module-level signals, dynamic resume DOM, keys, raw HTML |
+| `@noopjs/cli` | 3.0.1 | `dev`, `build`, `generate`, `analyze`, `check`, `audit`, `init` |
 | `create-noopjs` | 3.0.1 | `npm create noopjs` project scaffolding |
 
 ---
@@ -482,6 +482,6 @@ It needs one that gets out of the way — and that treats your users' data as da
 ---
 
 <p align="center">
-  <strong>0 KB static · 1.3 KB resume · 5.7 KB SPA · ~2,000+ SSR renders/s</strong><br>
-  <em>v3.0.0 — XSS-free by design</em>
+  <strong>0 KB static · 1.3 KB resume · 5.7 KB SPA · ~3,000+ SSR renders/s</strong><br>
+  <em>v3.0.1 — XSS-free by design</em>
 </p>

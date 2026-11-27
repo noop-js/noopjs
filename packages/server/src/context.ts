@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { ServerDocument, ServerElement, ServerTextNode } from './dom.js';
 import { SECURITY_VERSION, isValueSensitive } from '@noopjs/runtime/security';
 
@@ -74,19 +75,56 @@ export interface SSRContext {
   renderedComponentIds: Set<string>;
 }
 
-let activeContext: SSRContext | null = null;
-let originalDocument: any = null;
+// Each render runs inside its own AsyncLocalStorage context. `document` is a
+// stable proxy that resolves to the current render's ServerDocument, so
+// concurrent renders no longer share a global document.
+const ssrStorage = new AsyncLocalStorage<SSRContext>();
+let legacyContext: SSRContext | null = null;
+const baseDocument: any = typeof globalThis !== 'undefined' ? (globalThis as any).document : undefined;
+
+function resolveDocument(): any {
+  const ctx = ssrStorage.getStore() ?? legacyContext;
+  return ctx ? ctx.document : baseDocument;
+}
+
+const documentProxy = new Proxy(baseDocument ?? {}, {
+  get(target, prop) {
+    const doc = resolveDocument();
+    if (!doc) return undefined;
+    const value = Reflect.get(doc, prop as any);
+    return typeof value === 'function' ? value.bind(doc) : value;
+  },
+  set(target, prop, value) {
+    const doc = resolveDocument();
+    if (!doc) return false;
+    return Reflect.set(doc, prop as any, value);
+  },
+  has(target, prop) {
+    const doc = resolveDocument();
+    return !!doc && prop in doc;
+  },
+});
+
+if (typeof globalThis !== 'undefined') {
+  (globalThis as any).document = documentProxy;
+  (globalThis as any).__NOOP_GET_SSR_CONTEXT = () => getActiveContext();
+}
 
 export function getActiveContext(): SSRContext | null {
-  return activeContext;
+  return ssrStorage.getStore() ?? legacyContext;
 }
 
 export function isSSR(): boolean {
-  return activeContext !== null;
+  return getActiveContext() !== null;
+}
+
+/** Run a render inside its own async context. */
+export function runWithSSR<T>(ctx: SSRContext, fn: () => T): T {
+  return ssrStorage.run(ctx, fn);
 }
 
 export function createSSRContext(rootComponentId: string, allowUnsafeHTML: boolean = false): SSRContext {
-  const doc = new ServerDocument();
+  const doc = new ServerDocument(allowUnsafeHTML);
   const nodeManifest = new Map<string, NodeManifestEntry>();
   const renderId = createRenderId();
   let sentinelIdCounter = 0;
@@ -141,34 +179,20 @@ export function createSSRContext(rootComponentId: string, allowUnsafeHTML: boole
   return ctx;
 }
 
+/**
+ * Legacy synchronous entry point, kept for callers that manually bracket a
+ * render. Prefer `runWithSSR` for anything asynchronous.
+ */
 export function enterSSR(ctx: SSRContext): void {
-  activeContext = ctx;
+  legacyContext = ctx;
   (globalThis as any).__NOOP_SSR = true;
   (globalThis as any).__NOOP_SSR_CONTEXT = ctx;
-  (globalThis as any).__NOOP_ALLOW_UNSAFE_HTML = ctx.allowUnsafeHTML === true;
-  originalDocument = (globalThis as any).document;
-  (globalThis as any).document = ctx.document;
-  // Define Element/Node globals for runtime code that uses instanceof checks, e.g.
-  // __noopReconcile calls "node instanceof Element" to set data-noop-key.
-  if (typeof globalThis.Element === 'undefined') {
-    (globalThis as any).Element = ServerElement;
-  }
-  if (typeof globalThis.Node === 'undefined') {
-    (globalThis as any).Node = class Node {};
-  }
 }
 
 export function exitSSR(): void {
-  activeContext = null;
+  legacyContext = null;
   (globalThis as any).__NOOP_SSR = false;
   delete (globalThis as any).__NOOP_SSR_CONTEXT;
-  delete (globalThis as any).__NOOP_ALLOW_UNSAFE_HTML;
-  if (originalDocument) {
-    (globalThis as any).document = originalDocument;
-    originalDocument = null;
-  } else {
-    delete (globalThis as any).document;
-  }
 }
 
 export function getPerformanceMetrics(): Record<string, number> {
@@ -188,7 +212,7 @@ export function getPerformanceMetrics(): Record<string, number> {
 }
 
 export function getNodeId(node: ServerElement | ServerTextNode): string {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return '';
   if ((node as any)._noopNodeId) return (node as any)._noopNodeId;
   const id = 'n' + (ctx.nodeIdCounter++);
@@ -197,37 +221,37 @@ export function getNodeId(node: ServerElement | ServerTextNode): string {
 }
 
 export function recordBinding(binding: BindingRecord): void {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return;
   ctx.bindings.push(binding);
 }
 
 export function recordHandler(id: string, record: HandlerRecord): void {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return;
   ctx.handlers[id] = record;
 }
 
 export function setSignalPath(signal: any, path: string): void {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return;
   ctx.signalPaths.set(signal, path);
 }
 
 export function getSignalPath(signal: any): string | undefined {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return undefined;
   return ctx.signalPaths.get(signal);
 }
 
 export function recordSignalValue(path: string, value: any): void {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return;
   ctx.signalValues.set(path, value);
 }
 
 export function getSerializedState(): SerializedState {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) throw new Error('No active SSR context');
 
   const signals: Record<string, any> = {};
@@ -273,7 +297,7 @@ function createRenderId(): string {
 }
 
 export function getRenderedComponentIds(): string[] {
-  const ctx = activeContext;
+  const ctx = getActiveContext();
   if (!ctx) return [];
   return [...ctx.renderedComponentIds];
 }

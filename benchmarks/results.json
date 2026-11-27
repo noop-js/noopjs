@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T19:56:08.136Z",
+  "generatedAt": "2026-11-27T15:27:30.437Z",
   "node": "v22.20.0",
   "sizes": {
     "signals (runtime)": {
@@ -7,62 +7,62 @@
       "gzip": 1302
     },
     "runtime (DOM bindings)": {
-      "raw": 22220,
-      "gzip": 5065
+      "raw": 22846,
+      "gzip": 5254
     },
     "security kernel": {
-      "raw": 15895,
-      "gzip": 5080
+      "raw": 16426,
+      "gzip": 5277
     },
     "client router": {
-      "raw": 19956,
-      "gzip": 5594
+      "raw": 19823,
+      "gzip": 5556
     },
     "client entry": {
       "raw": 1530,
       "gzip": 680
     },
     "compiler (build-time only)": {
-      "raw": 63979,
-      "gzip": 12222
+      "raw": 63985,
+      "gzip": 12225
     },
     "client bundle (SPA)": {
-      "raw": 15252,
-      "gzip": 5717
+      "raw": 15211,
+      "gzip": 5726
     }
   },
   "ssr": {
     "rows": 100,
     "iterations": 200,
-    "msPerRender": 0.429,
-    "rendersPerSecond": 2329.3
+    "msPerRender": 0.329,
+    "rendersPerSecond": 3037.6
   },
   "compile": {
     "iterations": 200,
-    "msPerCompile": 0.383,
-    "compilesPerSecond": 2612.1
+    "msPerCompile": 0.316,
+    "compilesPerSecond": 3166.5
   },
   "payloads": {
     "none": {
-      "htmlBytes": 224,
-      "pageGzipBytes": 511,
-      "pageRawBytes": 985,
+      "htmlBytes": 203,
+      "pageGzipBytes": 498,
+      "pageRawBytes": 950,
       "bootstrapGzipBytes": 20,
-      "stateGzipBytes": 250
+      "stateGzipBytes": 244
     },
     "resume": {
-      "htmlBytes": 224,
-      "pageGzipBytes": 1268,
-      "pageRawBytes": 2458,
+      "htmlBytes": 203,
+      "pageGzipBytes": 1256,
+      "pageRawBytes": 2423,
       "bootstrapGzipBytes": 826,
-      "stateGzipBytes": 248
+      "stateGzipBytes": 244
     },
     "spa": {
-      "htmlBytes": 224,
-      "pageGzipBytes": 1276,
-      "pageRawBytes": 2478,
+      "htmlBytes": 203,
+      "pageGzipBytes": 1265,
+      "pageRawBytes": 2443,
       "bootstrapGzipBytes": 836,
-      "stateGzipBytes": 248
+      "stateGzipBytes": 243
     }
   }
 }

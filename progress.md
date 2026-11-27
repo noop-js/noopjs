@@ -23,7 +23,7 @@
 - [X] State/document render-id binding + structural gate (defeats injected/parser-swallowed state)
 - [X] Trusted Types policies + inert `DOMParser` parse + node adoption (no live `innerHTML`)
 - [X] Handler code never executed from fetched state; handler pages hard-load
-- [X] SSR render lock prevents concurrent async/Suspense state leaks
+- [X] Per-render AsyncLocalStorage contexts; concurrent async/Suspense renders are isolated without a global lock
 - [X] Reserved `data-n`/`data-noop-*`; validated element names; server `innerHTML` gate
 - [X] CSP nonce helpers (`buildPage`, `createPage`, `buildCsp`, `securityHeaders`, adapters)
 - [X] Raw HTML gated at compile + render; raw pages are hard-loaded, never trusted during soft navigation
@@ -36,7 +36,7 @@
 - [X] Measured: ~2,000 SSR renders/s (100 rows), ~2,600 compiles/s, 5.7 KB gzip SPA runtime
 - [X] Measured page payloads: 0 KB static JS, ~1.3 KB gzip resume page
 - [X] README + SECURITY.md + `docs/security.html` rewritten around the contract
-- [X] Version bump to 3.0.0 across the workspace
+- [X] Version 3.0.0 release; 3.0.1 patch for per-render SSR isolation and framework-attribute centralization
 
 ### Verification
 - [X] Unit suite: 272 tests passing (20 files)

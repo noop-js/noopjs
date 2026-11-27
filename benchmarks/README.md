@@ -35,13 +35,13 @@ to track regressions in CI and honest enough to compare releases.
 
 | Metric | Result |
 |---|---|
-| SSR, 100 rows | 0.43–0.60 ms/render · 1,700–2,300 renders/s |
-| Compiler | ~0.38 ms/compile · ~2,600 compiles/s |
+| SSR, 100 rows | ~0.33 ms/render · ~3,000 renders/s |
+| Compiler | ~0.32 ms/compile · ~3,200 compiles/s |
 | Static page | 0 KB JS |
-| Resume page | 1,270 B gzip total · 826 B bootstrap |
-| SPA page | 1,276 B gzip total · 5,717 B shared runtime |
+| Resume page | 1,256 B gzip total · 826 B bootstrap |
+| SPA page | 1,265 B gzip total · 5,726 B shared runtime |
 | Signals | 1,302 B gzip |
-| Security kernel | ~5,080 B gzip |
+| Security kernel | ~5,277 B gzip |
 | Client entry | 680 B gzip |
 
 The static page still ships 503 B of *HTML*, not JavaScript. "0 KB" refers to

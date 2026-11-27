@@ -1,4 +1,4 @@
-import { createSSRContext, enterSSR, exitSSR, getSerializedState } from './context.js';
+import { createSSRContext, runWithSSR, getSerializedState } from './context.js';
 import type { SerializedState } from './context.js';
 import { SECURITY_VERSION, isSafeAttributeName } from '@noopjs/runtime/security';
 
@@ -11,43 +11,12 @@ export interface RenderResult {
   clientLevel: ClientLevel;
 }
 
-/** SSR uses a global document shim, so renders must not overlap. The lock
- *  serializes render work (including async Suspense) to prevent one request's
- *  signals/manifest leaking into another. */
-let renderLocked = false;
-const renderWaiters: Array<() => void> = [];
-
-function acquireRenderLock(): Promise<() => void> {
-  return new Promise(resolve => {
-    const grant = () => {
-      let released = false;
-      resolve(() => {
-        if (released) return;
-        released = true;
-        const next = renderWaiters.shift();
-        if (next) next();
-        else renderLocked = false;
-      });
-    };
-    if (renderLocked) renderWaiters.push(grant);
-    else {
-      renderLocked = true;
-      grant();
-    }
-  });
-}
-
 export async function renderToString(
   componentFn: (...args: any[]) => any,
   props: Record<string, any> = {},
   options?: { clientLevel?: ClientLevel; allowUnsafeHTML?: boolean },
 ): Promise<RenderResult> {
-  const release = await acquireRenderLock();
-  try {
-    return await renderToStringInner(componentFn, props, options);
-  } finally {
-    release();
-  }
+  return renderToStringInner(componentFn, props, options);
 }
 
 async function renderToStringInner(
@@ -60,67 +29,64 @@ async function renderToStringInner(
 
   const componentId = 'c0';
   const ctx = createSSRContext(componentId, options?.allowUnsafeHTML === true);
-  enterSSR(ctx);
-
   const clientLevel: ClientLevel = options?.clientLevel || (componentFn as any).clientLevel || 'spa';
 
-  try {
-    let rootNode = componentFn(props, componentId);
+  return runWithSSR(ctx, async () => {
+    try {
+      let rootNode = componentFn(props, componentId);
 
-    if (rootNode instanceof Promise) {
-      try {
-        rootNode = await rootNode;
-      } catch {
-        perf?.mark('noop:ssr:end');
-        return {
-          html: '',
-          state: emptyState(componentId, clientLevel),
-          componentId,
-          clientLevel,
-        };
-      }
-    }
-
-    while (ctx.pendingSuspense.length > 0) {
-      const pending = ctx.pendingSuspense.shift()!;
-      try {
-        const resolved = await pending.promise;
-        if (resolved != null && pending.placeholder.parentNode) {
-          const parent = pending.placeholder.parentNode;
-          pending.placeholder.parentNode.replaceChild(resolved, pending.placeholder);
+      if (rootNode instanceof Promise) {
+        try {
+          rootNode = await rootNode;
+        } catch {
+          perf?.mark('noop:ssr:end');
+          return {
+            html: '',
+            state: emptyState(componentId, clientLevel),
+            componentId,
+            clientLevel,
+          };
         }
-      } catch {}
+      }
+
+      while (ctx.pendingSuspense.length > 0) {
+        const pending = ctx.pendingSuspense.shift()!;
+        try {
+          const resolved = await pending.promise;
+          if (resolved != null && pending.placeholder.parentNode) {
+            pending.placeholder.parentNode.replaceChild(resolved, pending.placeholder);
+          }
+        } catch {}
+      }
+
+      perf?.mark('noop:ssr:render');
+
+      if (rootNode != null) {
+        const container = ctx.document.createElement('div');
+        container.appendChild(rootNode);
+        const html = container.toHTML();
+        const rawState = getSerializedState();
+        const state = { ...rawState, clientLevel };
+
+        perf?.mark('noop:ssr:serialize');
+        perf?.measure('noop:ssr:total', 'noop:ssr:start', 'noop:ssr:serialize');
+        perf?.measure('noop:ssr:render-duration', 'noop:ssr:render', 'noop:ssr:serialize');
+
+        return { html, state, componentId, clientLevel };
+      }
+
+      perf?.mark('noop:ssr:end');
+      return { html: '', state: { ...getSerializedState(), clientLevel }, componentId, clientLevel };
+    } catch (err) {
+      perf?.mark('noop:ssr:end');
+      return {
+        html: errorFallbackHtml(err),
+        state: emptyState(componentId, clientLevel),
+        componentId,
+        clientLevel,
+      };
     }
-
-    perf?.mark('noop:ssr:render');
-
-    if (rootNode != null) {
-      const container = ctx.document.createElement('div');
-      container.appendChild(rootNode);
-      const html = container.toHTML();
-      const rawState = getSerializedState();
-      const state = { ...rawState, clientLevel };
-
-      perf?.mark('noop:ssr:serialize');
-      perf?.measure('noop:ssr:total', 'noop:ssr:start', 'noop:ssr:serialize');
-      perf?.measure('noop:ssr:render-duration', 'noop:ssr:render', 'noop:ssr:serialize');
-
-      return { html, state, componentId, clientLevel };
-    }
-
-    perf?.mark('noop:ssr:end');
-    return { html: '', state: { ...getSerializedState(), clientLevel }, componentId, clientLevel };
-  } catch (err) {
-    perf?.mark('noop:ssr:end');
-    return {
-      html: errorFallbackHtml(err),
-      state: emptyState(componentId, clientLevel),
-      componentId,
-      clientLevel,
-    };
-  } finally {
-    exitSSR();
-  }
+  });
 }
 
 /**
@@ -149,65 +115,62 @@ export function renderToStream(
 
   const stream = new ReadableStream({
     async start(controller) {
-      const release = await acquireRenderLock();
       const componentId = 'c0';
       const ctx = createSSRContext(componentId, options?.allowUnsafeHTML === true);
-      enterSSR(ctx);
 
       const writer: import('./dom.js').StreamWriter = {
         write(chunk) { controller.enqueue(encoder.encode(chunk)); },
         flush() { /* ReadableStream controller enqueues immediately */ },
       };
 
-      try {
-        let rootNode: any;
+      await runWithSSR(ctx, async () => {
         try {
-          rootNode = componentFn(props, componentId);
-        } catch (e) {
-          writer.write(errorFallbackHtml(e));
-          resolveState(emptyState(componentId, clientLevel));
-          controller.close();
-          return;
-        }
-
-        if (rootNode instanceof Promise) {
+          let rootNode: any;
           try {
-            rootNode = await rootNode;
-          } catch {
+            rootNode = componentFn(props, componentId);
+          } catch (e) {
+            writer.write(errorFallbackHtml(e));
             resolveState(emptyState(componentId, clientLevel));
             controller.close();
             return;
           }
-        }
 
-        if (rootNode != null) {
-          const doc = ctx.document;
-          const container = doc.createElement('div');
-          container.appendChild(rootNode);
-
-          while (ctx.pendingSuspense.length > 0) {
-            const pending = ctx.pendingSuspense.shift()!;
+          if (rootNode instanceof Promise) {
             try {
-              const resolved = await pending.promise;
-              if (resolved != null && pending.placeholder.parentNode) {
-                pending.placeholder.parentNode.replaceChild(resolved, pending.placeholder);
-              }
-            } catch {}
+              rootNode = await rootNode;
+            } catch {
+              resolveState(emptyState(componentId, clientLevel));
+              controller.close();
+              return;
+            }
           }
 
-          container.serialize(writer);
-        }
+          if (rootNode != null) {
+            const doc = ctx.document;
+            const container = doc.createElement('div');
+            container.appendChild(rootNode);
 
-        resolveState({ ...getSerializedState(), clientLevel });
-        controller.close();
-      } catch (err) {
-        writer.write(errorFallbackHtml(err));
-        resolveState(emptyState('c0', clientLevel));
-        controller.close();
-      } finally {
-        exitSSR();
-        release();
-      }
+            while (ctx.pendingSuspense.length > 0) {
+              const pending = ctx.pendingSuspense.shift()!;
+              try {
+                const resolved = await pending.promise;
+                if (resolved != null && pending.placeholder.parentNode) {
+                  pending.placeholder.parentNode.replaceChild(resolved, pending.placeholder);
+                }
+              } catch {}
+            }
+
+            container.serialize(writer);
+          }
+
+          resolveState({ ...getSerializedState(), clientLevel });
+          controller.close();
+        } catch (err) {
+          writer.write(errorFallbackHtml(err));
+          resolveState(emptyState('c0', clientLevel));
+          controller.close();
+        }
+      });
     },
   });
 

@@ -130,7 +130,7 @@ export class ServerElement {
   }
 
   set innerHTML(val: string) {
-    if ((globalThis as any).__NOOP_ALLOW_UNSAFE_HTML !== true) {
+    if (this._allowUnsafeHTML !== true) {
       throw new Error(
         '[Noop] innerHTML is disabled. Raw HTML requires allowUnsafeHTML: true in the build and in renderToString/renderToStream.',
       );
@@ -152,6 +152,7 @@ export class ServerElement {
   _sentinelId: string | null = null;
   _sentinelActive: boolean = false;
   _sentinelHost: SentinelHost | null = null;
+  _allowUnsafeHTML: boolean = false;
 
   get textContent(): string {
     if (this._textNode) return this._textNode._value;
@@ -185,14 +186,13 @@ export class ServerElement {
     this.tagName = tagName.toUpperCase();
   }
 
-  setAttribute(name: string, value: string): void {
-    if (name === 'data-n') return; // provenance is emitted by _attrs only
-    if (name === 'data-noop-raw' && (globalThis as any).__NOOP_ALLOW_UNSAFE_HTML !== true) {
-      securityWarn('Refusing data-noop-raw without allowUnsafeHTML');
+  setAttribute(name: string, value: string, internal: boolean = false): void {
+    if (!isSafeAttributeName(name, { framework: internal })) {
+      securityWarn(`Refusing unsafe attribute "${String(name)}" on <${this.tagName.toLowerCase()}>`);
       return;
     }
-    if (!isSafeAttributeName(name)) {
-      securityWarn(`Refusing unsafe attribute "${String(name)}" on <${this.tagName.toLowerCase()}>`);
+    if (name === 'data-noop-raw' && this._allowUnsafeHTML !== true) {
+      securityWarn('Refusing data-noop-raw without allowUnsafeHTML');
       return;
     }
     const tag = this.tagName.toLowerCase();
@@ -482,8 +482,10 @@ export class ServerDocument {
   head: ServerElement;
   private _root: ServerElement;
   _sentinelHost: SentinelHost | null = null;
+  _allowUnsafeHTML: boolean;
 
-  constructor() {
+  constructor(allowUnsafeHTML: boolean = false) {
+    this._allowUnsafeHTML = allowUnsafeHTML;
     this._root = new ServerElement('html');
     this.body = new ServerElement('body');
     this.head = new ServerElement('head');
@@ -493,6 +495,7 @@ export class ServerDocument {
 
   createElement(tagName: string): ServerElement {
     const el = new ServerElement(tagName);
+    el._allowUnsafeHTML = this._allowUnsafeHTML;
     if (this._sentinelHost) {
       el._sentinelId = this._sentinelHost.allocateSentinelId(tagName);
       el._sentinelActive = true;

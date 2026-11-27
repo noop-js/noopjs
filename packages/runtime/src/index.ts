@@ -4,6 +4,8 @@ import { BOOLEAN_ATTRIBUTES, safeSetAttribute, setBooleanAttribute, styleObjectT
 export * from './security.js';
 
 function isSSR(): boolean {
+  const get = (globalThis as any).__NOOP_GET_SSR_CONTEXT;
+  if (typeof get === 'function') return !!get();
   return !!(globalThis as any).__NOOP_SSR;
 }
 
@@ -31,18 +33,27 @@ function noopError(msg: string, hint?: string): Error {
 }
 
 function getCtx(): any {
+  const get = (globalThis as any).__NOOP_GET_SSR_CONTEXT;
+  if (typeof get === 'function') return get();
   return (globalThis as any).__NOOP_SSR_CONTEXT;
 }
 
 let nodeIdCounter = 0;
 
+function setFrameworkAttribute(el: any, name: string, value: string): void {
+  if (el && typeof el.setAttribute === 'function') {
+    // The third argument is understood by the server shim; the native DOM
+    // ignores it. It marks the write as framework-internal so application data
+    // can never create provenance/handler markers.
+    el.setAttribute(name, value, true);
+  }
+}
+
 function ensureNodeId(el: any): string {
   if (el._noopNodeId) return el._noopNodeId;
   const id = 'n' + (nodeIdCounter++);
   el._noopNodeId = id;
-  if (typeof el.setAttribute === 'function') {
-    el.setAttribute('data-noop-node', id);
-  }
+  setFrameworkAttribute(el, 'data-noop-node', id);
   return id;
 }
 
@@ -209,7 +220,8 @@ let cleanupObserver: MutationObserver | null = null;
 let cleanupRoot: Element | null = null;
 
 function registerEffect(node: Node | Element, dispose: () => void): void {
-  const el = node.nodeType === 1 ? (node as Element) : (node.parentNode instanceof Element ? node.parentNode : null);
+  const parent = node.parentNode;
+  const el: Element | null = node.nodeType === 1 ? (node as Element) : (parent && parent.nodeType === 1 ? (parent as Element) : null);
   if (!el) return;
   let effects = nodeEffectsMap.get(el);
   if (!effects) {
@@ -309,7 +321,7 @@ export function bindEvent(
   handlerSource?: string,
 ): void {
   if (isSSR()) {
-    el.setAttribute('data-noop-ev', handlerId);
+    setFrameworkAttribute(el, 'data-noop-ev', handlerId);
     const ctx = getCtx();
     if (ctx) {
       ctx.handlers[handlerId] = {
@@ -338,7 +350,7 @@ export function bindEvent(
     return;
   }
 
-  el.setAttribute('data-noop-ev', handlerId);
+  setFrameworkAttribute(el, 'data-noop-ev', handlerId);
 
   // Phase 9: Register in the local handler registry
   handlerRegistry.set(handlerId, { eventType, handler, el });
@@ -446,7 +458,7 @@ export function __noopEach<T>(
   const frag = document.createDocumentFragment();
   for (let i = 0; i < items.length; i++) {
     const node = render(items[i], i);
-    if (!(node instanceof Node)) {
+    if (!node || typeof (node as any).nodeType !== 'number') {
       noopWarn('__noopEach: render function returned non-Node at index', i, node);
     }
     frag.appendChild(node);
@@ -494,8 +506,8 @@ export function __noopReconcile<T>(
     let node = oldKeyToNode.get(key);
     if (!node) {
       node = render(item, i);
-      if (node instanceof Element) {
-        node.setAttribute('data-noop-key', key);
+      if (node && node.nodeType === 1) {
+        setFrameworkAttribute(node, 'data-noop-key', key);
       }
     }
     newKeyToNode.set(key, node);
@@ -576,8 +588,8 @@ export function createPortal(children: any, target: string | Element | (() => El
 
   if (isSSR()) {
     // SSR: render inline with data attribute, client moves it
-    if (el instanceof Element) {
-      el.setAttribute('data-noop-portal', typeof target === 'string' ? target : '');
+    if (el && el.nodeType === 1) {
+      setFrameworkAttribute(el, 'data-noop-portal', typeof target === 'string' ? target : '');
     }
     return el;
   }
@@ -658,7 +670,7 @@ export function Suspense(props: {
     try {
       const result = childrenFn();
       if (result instanceof Promise) {
-        const ctx = (globalThis as any).__NOOP_SSR_CONTEXT;
+        const ctx = getCtx();
         if (ctx) {
           const placeholder = document.createComment('suspense-pending');
           ctx.pendingSuspense.push({ promise: result, placeholder });
@@ -684,7 +696,7 @@ export function Suspense(props: {
     const fallbackNode = typeof fb === 'function' ? fb({}) : fb;
     if (fallbackNode != null) container.appendChild(fallbackNode);
     result.then(resolved => {
-      if (resolved && resolved instanceof Node && fallbackNode && fallbackNode.parentNode) {
+      if (resolved && typeof resolved.nodeType === 'number' && fallbackNode && fallbackNode.parentNode) {
         container.replaceChild(resolved, fallbackNode);
       }
     }).catch(() => {

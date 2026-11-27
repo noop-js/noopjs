@@ -1,6 +1,6 @@
 # NoopJS Security Model
 
-**Status:** NoopJS 3.0 · Last reviewed: 2026-11-25
+**Status:** NoopJS 3.0.1 · Last reviewed: 2026-11-25
 
 ## Known affected versions
 
@@ -189,10 +189,10 @@ No framework can prevent these, and NoopJS does not pretend to:
   replace server-side authorization; pair it with SameSite cookies and CSRF
   tokens for state-changing requests.
 
-SSR renders are serialized behind an internal lock because the server DOM shim
-uses a global document. This prevents concurrent async/Suspense renders from
-leaking signals or manifests into each other; it also means SSR concurrency is
-bounded by one render at a time per process.
+SSR renders run inside a per-render `AsyncLocalStorage` context. The global
+`document` is a stable proxy that resolves to the current render's server DOM,
+so concurrent async/Suspense renders cannot leak signals, manifests or nodes
+into each other. There is no process-wide render lock.
 
 ---
 

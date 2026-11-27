@@ -61,6 +61,10 @@ describe('attribute policy', () => {
     for (const name of ['href', 'class', 'data-x', 'aria-label', 'viewBox', 'xlink:href']) {
       expect(isSafeAttributeName(name)).toBe(true);
     }
+    expect(isSafeAttributeName('data-noop-ev')).toBe(false);
+    expect(isSafeAttributeName('data-n')).toBe(false);
+    expect(isSafeAttributeName('data-noop-ev', { framework: true })).toBe(true);
+    expect(isSafeAttributeName('data-n', { framework: true })).toBe(false);
   });
 
   it('rejects unsafe values', () => {

@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { renderToString } from '../src/index';
+import { getActiveContext } from '../src/context';
 
 describe('debug-suspense', () => {
   it('manual suspense flow', async () => {
     const result = await renderToString((_props: any, _id: string) => {
-      const ctx = (globalThis as any).__NOOP_SSR_CONTEXT;
+      const ctx = getActiveContext()!;
       const doc = (globalThis as any).document;
 
       // Simulate what Suspense does in SSR
