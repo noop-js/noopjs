@@ -211,7 +211,7 @@ before disclosure.
 ## Verifying the claims
 
 ```bash
-npm test                 # 269 unit tests, including the payload corpus
+npm test                 # 272 unit tests, including the payload corpus
 npm run test:e2e         # 24 browser tests
 npm run bench            # reproducible payload/throughput numbers
 node packages/cli/bin/noopjs.mjs audit   # scan your app for unsafe sinks

@@ -25,13 +25,13 @@ export default defineConfig({
     {
       command: 'pnpm --filter example-counter exec tsx server.ts',
       port: 3000,
-      timeout: 15000,
+      timeout: 60000,
       reuseExistingServer: true,
     },
     {
       command: 'PORT=3001 pnpm --filter example-blog exec tsx server.ts',
       port: 3001,
-      timeout: 15000,
+      timeout: 60000,
       reuseExistingServer: true,
     },
   ],

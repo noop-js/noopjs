@@ -9,12 +9,12 @@
     "ssr": "tsx server.ts"
   },
   "dependencies": {
-    "@noopjs/client": "^0.0.1",
-    "@noopjs/runtime": "^0.0.1",
-    "@noopjs/server": "^0.0.1",
-    "@noopjs/signals": "^0.0.1",
-    "@noopjs/vite": "^0.0.1",
-    "@noopjs/devtools": "^0.0.1",
+    "@noopjs/client": "^{{noopVersion}}",
+    "@noopjs/runtime": "^{{noopVersion}}",
+    "@noopjs/server": "^{{noopVersion}}",
+    "@noopjs/signals": "^{{noopVersion}}",
+    "@noopjs/vite": "^{{noopVersion}}",
+    "@noopjs/devtools": "^{{noopVersion}}",
     "vite": "^6.0.0"
   },
   "devDependencies": {

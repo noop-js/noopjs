@@ -39,7 +39,7 @@
 - [X] Version bump to 3.0.0 across the workspace
 
 ### Verification
-- [X] Unit suite: 269 tests passing (19 files)
+- [X] Unit suite: 272 tests passing (20 files)
 - [X] E2E suite: 24 tests passing with strict nonce CSP
 - [X] `noopjs audit` clean on all examples
 

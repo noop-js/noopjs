@@ -9,7 +9,10 @@
     "release": "pnpm exec changeset publish",
     "version": "pnpm exec changeset version",
     "bench": "node benchmarks/run.mjs",
-    "audit": "node packages/cli/bin/noopjs.mjs audit"
+    "audit": "node packages/cli/bin/noopjs.mjs audit",
+    "build": "pnpm -r exec tsc",
+    "pretest": "pnpm run build",
+    "verify": "pnpm run build && pnpm run test"
   },
   "keywords": [],
   "author": "Mohammed Boukaba",

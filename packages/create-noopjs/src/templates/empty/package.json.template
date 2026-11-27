@@ -8,7 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@noopjs/vite": "^0.0.1",
+    "@noopjs/vite": "^{{noopVersion}}",
     "vite": "^6.0.0"
   },
   "devDependencies": {

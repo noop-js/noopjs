@@ -4,6 +4,10 @@ import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// Keep in sync with the published @noopjs/* package line. create-noopjs can
+// have its own patch version (3.0.1) while the framework packages stay 3.0.0.
+const NOOP_VERSION = process.env.NOOP_VERSION || '3.0.0';
 const templatesDir = existsSync(resolve(__dirname, '..', 'src', 'templates'))
   ? resolve(__dirname, '..', 'src', 'templates')
   : resolve(__dirname, 'templates');
@@ -41,7 +45,7 @@ function copyTemplate(srcDir: string, destDir: string, vars: Record<string, stri
 export async function run(): Promise<void> {
   const projectDir = process.argv[2] || await ask('Where should we create your project?', '.');
   const template = process.argv[3] || await ask('Which template? (counter, blog, empty)', 'counter');
-  const name = process.argv[4] || projectDir === '.' ? 'my-noop-app' : projectDir;
+  const name = process.argv[4] || (projectDir === '.' ? 'my-noop-app' : projectDir);
 
   const dest = resolve(process.cwd(), projectDir === '.' ? '.' : projectDir);
   const templateDir = resolve(templatesDir, template);
@@ -56,7 +60,7 @@ export async function run(): Promise<void> {
     if (ok !== 'y') { console.log('Aborted.'); process.exit(0); }
   }
 
-  copyTemplate(templateDir, dest, { name, projectDir: name });
+  copyTemplate(templateDir, dest, { name, projectDir: name, noopVersion: NOOP_VERSION });
 
   console.log(`\nCreated ${name} at ${dest}\n`);
   console.log('  cd ' + (projectDir === '.' ? '.' : projectDir));

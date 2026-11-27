@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/resume_page-1.3_KB_gz-brightgreen" alt="1.3 KB gzip resume page" />
   <img src="https://img.shields.io/badge/SPA_runtime-5.7_KB_gz-blue" alt="5.7 KB gzip SPA runtime" />
   <img src="https://img.shields.io/badge/SSR-2%2C000%2B_renders%2Fs-blue" alt="2,000+ SSR renders/s" />
-  <img src="https://img.shields.io/badge/tests-269_unit_%2B_24_e2e-brightgreen" alt="269 unit + 24 e2e tests" />
+  <img src="https://img.shields.io/badge/tests-272_unit_%2B_24_e2e-brightgreen" alt="272 unit + 24 e2e tests" />
   <img src="https://img.shields.io/badge/license-ISC-blue" alt="ISC License" />
 </p>
 
@@ -190,8 +190,8 @@ document.getElementById('root')!.appendChild(Counter());
 
 ```bash
 npx vite              # dev server
-npx noopjs build      # production build
-npx noopjs audit      # security audit
+npx @noopjs/cli build      # production build
+npx @noopjs/cli audit      # security audit
 ```
 
 ---
@@ -233,11 +233,25 @@ Do not cache or statically pre-render token-bearing pages across users; the
 manifest and CSP nonce are per-render capabilities.
 
 ```bash
-npx noopjs audit          # find unsafe sinks before they ship
+npx @noopjs/cli audit          # find unsafe sinks before they ship
 ```
 
 The full threat model — including what NoopJS does *not* protect against — is
 in [SECURITY.md](SECURITY.md).
+
+---
+
+## Development
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build     # packages are consumed from dist/
+pnpm test          # runs build first via pretest
+pnpm run test:e2e
+```
+
+> The `noopjs` binary is provided by `@noopjs/cli`. Without a local install, use
+> `npx @noopjs/cli build`; `npx noopjs` only works after installing the CLI.
 
 ---
 
@@ -396,7 +410,7 @@ safe prop path.
 | `@noopjs/devtools` | 3.0.0 | Signal/effect instrumentation panel |
 | `@noopjs/eslint-plugin` | 3.0.0 | Rules for module-level signals, dynamic resume DOM, keys, raw HTML |
 | `@noopjs/cli` | 3.0.0 | `dev`, `build`, `generate`, `analyze`, `check`, `audit`, `init` |
-| `create-noopjs` | 3.0.0 | `npm create noopjs` project scaffolding |
+| `create-noopjs` | 3.0.1 | `npm create noopjs` project scaffolding |
 
 ---
 
